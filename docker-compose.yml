@@ -1,0 +1,127 @@
+# Le même fichier sert sur le PC et sur le VPS. Les réglages et mots de passe sont dans .env (voir LISEZMOI.md).
+name: rero-serveur
+
+x-commun: &commun
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+
+x-programme: &programme
+  <<: *commun
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [prive, public]
+  stop_grace_period: 60s   # le temps de tout sauvegarder
+  pids_limit: 600
+  depends_on:
+    bases: { condition: service_completed_successfully }
+
+# Qui peut se connecter (vide : valeurs du programme, 3000 en tout et 120 par adresse Internet).
+x-entrees: &entrees
+  CONNEXIONS_MAX: ${CONNEXIONS_MAX:-}
+  CONNEXIONS_PAR_ADRESSE: ${CONNEXIONS_PAR_ADRESSE:-}
+  ORIGINES: ${ORIGINES:-}   # les sites où l'on joue dans le navigateur ; vide : tous
+
+services:
+  postgres:
+    <<: *commun
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_PASSWORD: ${MDP_POSTGRES:?Lance d'abord docker/creer-env.sh}
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    networks: [prive]   # jamais joignable de l'extérieur
+    shm_size: 128m
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 200
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 60s
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], interval: 5s, timeout: 3s, retries: 12, start_period: 30s }
+
+  # Crée la base de chaque serveur si elle manque, puis s'arrête.
+  bases:
+    image: postgres:17-bookworm
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${MDP_POSTGRES}
+      BASES: "general:${MDP_GENERAL:?} jeu1:${MDP_JEU1:?}"
+    volumes: ["./docker/creer-bases.sh:/creer-bases.sh:ro"]
+    entrypoint: ["bash", "/creer-bases.sh"]
+    networks: [prive]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # Une copie des bases chaque jour dans « sauvegardes », gardée 14 jours.
+  sauvegardes:
+    <<: *commun
+    image: postgres:17-bookworm
+    environment: { PGHOST: postgres, PGUSER: postgres, PGPASSWORD: "${MDP_POSTGRES}", BASES: "general jeu1" }
+    volumes: ["./docker/sauvegarder.sh:/sauvegarder.sh:ro", "./sauvegardes:/sauvegardes"]
+    entrypoint: ["bash", "/sauvegarder.sh"]
+    networks: [prive]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 50
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 5s
+    depends_on:
+      bases: { condition: service_completed_successfully }
+
+  general:
+    <<: *programme
+    image: rero-serveur-general:latest
+    build: { context: ., target: general }
+    environment:
+      <<: *entrees
+      BASE_HOTE: postgres
+      BASE_NOM: general
+      BASE_MDP: ${MDP_GENERAL}
+      # Les serveurs que les joueurs peuvent choisir. « adresse » : vue par les jeux ; « interne » : vue d'ici.
+      SERVEURS: |
+        [{"id": "jeu1", "genre": "rust", "nom": {"fr": "Nouveau serveur", "en": "New server"},
+          "adresse": "${ADRESSE_JEU1}", "interne": "jeu1:9080", "cle": "${CLE_JEU1:?}"},
+         {"id": "ancien", "genre": "godot", "nom": {"fr": "Serveur actuel", "en": "Current server"},
+          "adresse": "${ADRESSE_ANCIEN}", "interne": "${INTERNE_ANCIEN}", "cle": "${CLE_ANCIEN:?}"}]
+      SMTP_HOST: ${SMTP_HOST:-}   # vide : pas d'e-mails, les codes sont écrits dans le journal
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-contact@efs91.fr}
+      CLE_SUIVI: ${CLE_SUIVI:-}   # pour le site de suivi ; vide : il ne peut rien demander
+    ports: ["127.0.0.1:${PORT_GENERAL:-9180}:9080"]
+    mem_limit: 256m
+    cpus: 1
+    healthcheck: { test: ["CMD", "/app/general", "--sante"], interval: 15s, timeout: 5s, retries: 3, start_period: 60s }
+
+  # Pour ouvrir un autre serveur de jeu : copier ce bloc (jeu2, port 9182) et ajouter sa base dans « bases ».
+  jeu1:
+    <<: *programme
+    image: rero-serveur-jeu1:latest
+    build: { context: ., target: jeu }
+    environment: { <<: *entrees, BASE_HOTE: postgres, BASE_NOM: jeu1, BASE_MDP: "${MDP_JEU1}", SERVEUR: jeu1, CLE: "${CLE_JEU1}", CLE_SUIVI: "${CLE_SUIVI:-}" }
+    ports: ["127.0.0.1:${PORT_JEU1:-9181}:9080"]
+    mem_limit: ${JEU_MEMOIRE:-2g}
+    cpus: ${JEU_COEURS:-1}
+    healthcheck: { test: ["CMD", "/app/jeu", "--sante"], interval: 15s, timeout: 5s, retries: 3, start_period: 60s }
+
+  # Le serveur actuel (Godot), pour choisir entre les deux sur ce PC : docker compose --profile essai up -d
+  # Il joue avec sa propre copie de data : ni data ni le vrai serveur ne changent.
+  ancien:
+    <<: *commun
+    profiles: [essai]
+    image: robotcombat-game:latest   # construite dans Robot Combat ; le jeu lui-même est lu dans son dossier
+    environment: { DATA_DIR: /data, TICKET_SERVEUR: ancien, TICKET_CLE: "${CLE_ANCIEN}" }
+    volumes: ["../Robot Combat:/game:ro", "./data:/origine:ro", "ancien:/data"]
+    entrypoint: ["sh", "-c", "[ -f /data/comptes.json ] || cp -r /origine/. /data/; exec godot --headless --path /game -- --server --no-web --code=$$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \\n')"]
+    ports: ["127.0.0.1:${PORT_ANCIEN:-9182}:9080"]
+    networks: [prive, public]
+    stop_grace_period: 30s
+
+networks:
+  prive: { internal: true }
+  public: {}
+
+volumes:
+  postgres:
+  ancien:

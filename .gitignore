@@ -1,0 +1,11 @@
+# Données des joueurs et mots de passe : jamais dans Git
+/data/
+/data-rero.tgz
+*.tgz
+.env
+/sauvegardes/
+
+# Fabriqué par Rust
+/target/
+/images.tar
+/reprise/

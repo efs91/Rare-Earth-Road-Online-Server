@@ -1,0 +1,7 @@
+# En plus, sur le VPS seulement : le serveur général envoie les codes par e-mail, par le même relais que l'ancien serveur.
+services:
+  general:
+    networks: [prive, public, mail-relay]
+
+networks:
+  mail-relay: { external: true }
