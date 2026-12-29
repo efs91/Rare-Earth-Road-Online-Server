@@ -144,3 +144,5 @@ Si l'adresse finit par `/general`, le jeu passe par le serveur général et le c
 ## Ce qui ne va jamais sur GitHub
 
 `data`, `data-rero.tgz`, `sauvegardes`, `target` et `.env` : e-mails, personnages et mots de passe des joueurs. Ils sont déjà dans `.gitignore`.
+
+Les fichiers `.bat` n'y vont pas non plus : ils ne servent que sur ce PC.

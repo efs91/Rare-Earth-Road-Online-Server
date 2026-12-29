@@ -9,3 +9,6 @@
 /target/
 /images.tar
 /reprise/
+
+# Les raccourcis de ce PC
+*.bat
