@@ -1,5 +1,5 @@
 //! Le marché : tout l'or et tous les objets sont toujours quelque part, une seule fois.
-use crate::{chemin::Point, essais::socle, essais_groupes::{Base, compter}, etals::Lot, guildes::Guildes, monde::{Lien, Monde, Ordre}, perso::{Objet, Perso}, registre::Demande};
+use crate::{chemin::Point, essais::socle, essais_groupes::{Base, compter}, etals::{Lot, cout}, guildes::Guildes, monde::{Lien, Monde, Ordre}, perso::{Objet, Perso}, registre::Demande};
 use commun::{dico, variant::V};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use std::collections::{BTreeMap, HashMap};
@@ -21,7 +21,7 @@ fn tout<'a>(persos: impl Iterator<Item = &'a Perso>, lots: impl Iterator<Item = 
     (or + caisses, l)
 }
 
-/// Des joueurs déposent, achètent, reprennent et encaissent au hasard pendant que des connexions se coupent. À chaque écriture, la base seule contient tout.
+/// Des joueurs déposent, changent leurs prix, achètent, reprennent et encaissent au hasard pendant que des connexions se coupent. À chaque écriture, la base seule contient tout.
 #[test]
 fn rien_de_perdu_au_marche() {
     let s = socle();
@@ -49,10 +49,11 @@ fn rien_de_perdu_au_marche() {
         m.entrer(Box::new(p), "fr".into(), lien(i as u64, &mut lus));
     }
     let avant = tout(base.persos.values(), base.lots.values(), 0, "au début");
-    let (mut numero, mut coupures, mut faits, mut vues) = (JOUEURS as u64, 0, HashMap::<&str, usize>::new(), 0);
+    let (mut numero, mut coupures, mut faits, mut vues, mut parties) = (JOUEURS as u64, 0, HashMap::<&str, usize>::new(), 0, 0);
     for pas in 0..1500 {
         for j in &mut m.joueurs { let i: usize = j.perso.id[1..].parse().unwrap(); j.moi.pos = ici(i).plus(Point::new(0.0, 40.0), 1.0) }
-        let en_vente: Vec<(i64, String)> = m.etals.tous().filter(|l| l.vendu.is_none()).map(|l| (l.id, l.vendeur.clone())).collect();
+        let en_vente: Vec<Lot> = m.etals.tous().filter(|l| l.vendu.is_none()).cloned().collect();
+        parties += m.etals.tous().filter(|l| l.de > 0).count();
         for i in 0..JOUEURS {
             let id = format!("p{i}");
             if m.joueur(&id).is_none() {
@@ -68,16 +69,18 @@ fn rien_de_perdu_au_marche() {
             let case = h.random_range(0..j.perso.inv.len());
             let (uid, q) = j.perso.inv[case].as_ref().map_or((0, 1), |o| (o.uid, o.q));
             // Souvent plusieurs joueurs veulent le même objet au même pas.
-            let vise = if en_vente.is_empty() { 0 } else { en_vente[h.random_range(0..en_vente.len().min(3))].0 };
-            let sienne = en_vente.iter().find(|x| x.1 == id).map_or(0, |x| x.0);
-            let o = match h.random_range(0..12) {
-                0..=2 => dico! { "k" => "market_put", "i" => case as i64, "u" => uid + (h.random_range(0..20) == 0) as i64, "n" => h.random_range(0..q + 2), "prix" => h.random_range(0..3000) },
-                3..=5 => dico! { "k" => "market_buy", "id" => vise },
+            let (vise, q_vise, p_vise) = if en_vente.is_empty() { (0, 1, 0) } else { let x = &en_vente[h.random_range(0..en_vente.len().min(3))]; (x.id, x.objet.q, x.prix) };
+            let n_vise = if h.random_range(0..3) == 0 { q_vise } else { h.random_range(1..q_vise + 2) };
+            let sienne = en_vente.iter().find(|x| x.vendeur == id).map_or(0, |x| x.id);
+            let o = match h.random_range(0..14) {
+                0..=2 => dico! { "k" => "market_put", "i" => case as i64, "u" => uid + (h.random_range(0..20) == 0) as i64, "n" => h.random_range(0..q + 2), "prix" => h.random_range(0..3000), "unite" => h.random_range(0..4) > 0 },
+                3..=5 => dico! { "k" => "market_buy", "id" => vise, "n" => n_vise, "prix" => cout(p_vise, q_vise, n_vise) },
                 6 => dico! { "k" => "market_take", "id" => if h.random_range(0..3) == 0 { vise } else { sienne } },
                 7 => dico! { "k" => "market_or" },
                 8 => dico! { "k" => "market_list", "q" => ["", "Épée", "potion"][h.random_range(0..3)], "tri" => ["", "prix", "cher", "niveau"][h.random_range(0..4)], "page" => h.random_range(-1..4) },
                 9 => dico! { "k" => "inv_move", "a" => case as i64, "b" => h.random_range(0..30) },
                 10 => dico! { "k" => "inv_split", "i" => case as i64, "n" => 1 },
+                11 | 12 => dico! { "k" => "market_price", "id" => if h.random_range(0..5) == 0 { vise } else { sienne }, "prix" => h.random_range(0..3000), "unite" => h.random_range(0..4) > 0 },
                 _ => continue,
             };
             m.obeir(Ordre::Commande(sien, o));
@@ -85,7 +88,7 @@ fn rien_de_perdu_au_marche() {
         }
         let quand = format!("pas {pas}");
         let mut ecrire = |base: &mut Base, faits: &mut HashMap<&str, usize>| while let Ok(d) = registre.try_recv() { if let Demande::Sauver(l, x) = d {
-            for g in &l { for k in ["marche +objet", "marche -objet", "\"marche achat\",", "\"marche or\","] { *faits.entry(k).or_default() += g.journal.iter().map(|j| j.matches(k).count()).sum::<usize>() } }
+            for g in &l { for k in ["marche +objet", "marche -objet", "marche prix", "marche taxe rendue", "\"marche achat\",", "\"marche or\","] { *faits.entry(k).or_default() += g.journal.iter().map(|j| j.matches(k).count()).sum::<usize>() } }
             base.recevoir(l, x);
             let caisses = base.villes.values().map(|v| v.caisse).sum();
             assert_eq!(tout(base.persos.values(), base.lots.values(), caisses, &quand), avant, "{quand} : la base");
@@ -104,7 +107,7 @@ fn rien_de_perdu_au_marche() {
         }
     }
     println!("1500 pas, {JOUEURS} joueurs, {coupures} coupures, {faits:?}, {vues} objets vus, {} or dans les caisses : rien de perdu, rien de copié", m.etals.caisses());
-    assert!(faits["marche +objet"] > 200 && faits["\"marche achat\","] > 100 && faits["marche -objet"] > 40 && faits["\"marche or\","] > 40 && coupures > 20 && vues > 500);
+    assert!(faits["marche +objet"] > 200 && faits["\"marche achat\","] > 100 && faits["marche -objet"] > 40 && faits["marche prix"] > 100 && faits["marche taxe rendue"] > 60 && faits["\"marche or\","] > 40 && coupures > 20 && vues > 500 && parties > 500);
     assert!(base.villes.len() == 2 && base.villes.values().all(|v| v.caisse > 0));
 }
 
@@ -145,12 +148,43 @@ fn chercher_au_marche() {
         ordre(&mut m, qui, dico! { "k" => "market_list", "q" => &mot });
         assert_eq!(noms(&m, qui), ["epee_1"], "{mot}");
     }
-    let epee = vue(&m, 1).get("lots").liste()[0].liste()[0].clone();
-    ordre(&mut m, 1, dico! { "k" => "market_buy", "id" => epee });
+    let epee = vue(&m, 1).get("lots").liste()[0].liste()[0].ent().unwrap();
+    // Le vendeur change son prix : il paie la taxe qui manque, et la ville ne lui rend que la moitié de ce qui est en trop. Un autre ne peut pas y toucher.
+    for (qui, prix, or, caisse) in [(0, 900, 10_000 - 128, 128), (0, 900, 10_000 - 128, 128), (1, 100, 10_000 - 128, 128), (0, 0, 10_000 - 128, 128), (0, 500, 10_000 - 108, 108)] {
+        ordre(&mut m, qui, dico! { "k" => "market_price", "id" => epee, "prix" => prix });
+        assert_eq!((m.joueurs[0].perso.or, m.etals.caisses()), (or, caisse), "{qui} demande {prix}");
+    }
+    // Il reprend l'arc : la moitié de la taxe revient avec.
+    let arc = m.etals.tous().find(|l| l.objet.id == "arc_2").unwrap().id;
+    ordre(&mut m, 0, dico! { "k" => "market_take", "id" => arc });
+    assert_eq!((m.joueurs[0].perso.or, m.etals.caisses(), m.joueurs[0].perso.combien("arc_2")), (10_000 - 93, 93, 1));
+    // Le prix a monté depuis que l'acheteur l'a vu : refusé.
+    ordre(&mut m, 1, dico! { "k" => "market_buy", "id" => epee, "prix" => 499 });
+    assert_eq!((noms(&m, 1).len(), m.joueurs[1].perso.or), (1, 10_000));
+    // Il a baissé : accepté, au nouveau prix.
+    ordre(&mut m, 1, dico! { "k" => "market_buy", "id" => epee, "prix" => 900 });
     assert!(noms(&m, 1).is_empty() && m.joueurs[1].perso.or == 9_500 && m.joueurs[1].perso.combien("epee_1") == 2);
     assert_eq!(vue(&m, 0).get("or").ent(), Some(500));
     ordre(&mut m, 0, dico! { "k" => "market_or" });
-    assert_eq!((m.joueurs[0].perso.or, vue(&m, 0).get("miens").liste().len()), (10_000 - 88 + 500, 2));
+    assert_eq!((m.joueurs[0].perso.or, vue(&m, 0).get("miens").liste().len()), (10_000 - 93 + 500, 1));
+    // 40 potions pour 80 or : il en prend 3, puis 2. Entre les deux, le vendeur ne veut plus les vendre qu'en lot.
+    let potions = m.etals.tous().next().unwrap().id;
+    for (qui, o, en_lot, or, reste) in [
+        (1, dico! { "k" => "market_buy", "id" => potions, "n" => 3, "prix" => 6 }, 3, 9_494, (37, 74)),
+        (1, dico! { "k" => "market_buy", "id" => potions, "n" => 38, "prix" => 500 }, 3, 9_494, (37, 74)),
+        (0, dico! { "k" => "market_price", "id" => potions, "prix" => 74, "unite" => false }, 3, 9_494, (37, 74)),
+        (1, dico! { "k" => "market_buy", "id" => potions, "n" => 2, "prix" => 4 }, 3, 9_494, (37, 74)),
+        (0, dico! { "k" => "market_price", "id" => potions, "prix" => 74, "unite" => true }, 3, 9_494, (37, 74)),
+        (1, dico! { "k" => "market_buy", "id" => potions, "n" => 2, "prix" => 3 }, 3, 9_494, (37, 74)),
+        (1, dico! { "k" => "market_buy", "id" => potions, "n" => 2, "prix" => 4 }, 5, 9_490, (35, 70)),
+    ] {
+        ordre(&mut m, qui, o.clone());
+        let l = m.etals.tous().find(|l| l.id == potions).unwrap();
+        let vendus: Vec<i64> = m.etals.tous().filter(|l| l.de == potions).map(|l| l.objet.q).collect();
+        assert_eq!((vendus, m.joueurs[1].perso.combien("potion_vie_1"), m.joueurs[1].perso.or, (l.objet.q, l.prix)), (vec![en_lot], 40 + en_lot, or, reste), "{o:?}");
+    }
+    ordre(&mut m, 0, dico! { "k" => "market_or" });
+    assert_eq!((m.joueurs[0].perso.or, vue(&m, 0).get("miens").liste().len()), (10_000 - 93 + 510, 1));
     m.joueurs[1].moi.pos = ici.plus(Point::new(900.0, 0.0), 1.0);
     for _ in 0..6 { m.avancer() }
     assert!(m.joueurs[1].au_marche.is_none() && matches!(vue(&m, 1), V::Dico(d) if d.is_empty()));

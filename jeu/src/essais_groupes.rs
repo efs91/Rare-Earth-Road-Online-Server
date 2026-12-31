@@ -11,10 +11,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 /// Les objets de Godot, écrits comme les nôtres.
 fn objets(l: &mut Value) { for o in l.as_array_mut().into_iter().flatten().filter(|o| !o.is_null()) { *o = json!(serde_json::from_value::<Objet>(o.clone()).unwrap()) } }
 fn pareil(fiche: &mut Value) {
+    // Les permissions sont venues après Godot (guildes.rs les essaie).
+    if let Some(g) = fiche["guilde"].as_object_mut() { g.shift_remove("droits"); }
     objets(&mut fiche["guilde"]["stock"]);
     for c in ["moi", "lui"] { objets(&mut fiche["echange"][c]["items"]) }
     // À égalité de points, l'ordre des membres n'a pas de sens. Godot affiche le niveau d'avant quand on vient d'en gagner un.
-    if let Some(l) = fiche["guilde"]["membres"].as_array_mut() { for m in l.iter_mut() { m[1] = Value::Null } l.sort_by_key(|m| (std::cmp::Reverse(n(&m[2], 0.0) as i64), t(&m[0]).to_owned())) }
+    if let Some(l) = fiche["guilde"]["membres"].as_array_mut() { for m in l.iter_mut() { m[1] = Value::Null; m.as_array_mut().unwrap().truncate(5) } l.sort_by_key(|m| (std::cmp::Reverse(n(&m[2], 0.0) as i64), t(&m[0]).to_owned())) }
 }
 
 fn rejouer(v: &Value) -> Result<usize, String> {
@@ -42,6 +44,7 @@ fn rejouer(v: &Value) -> Result<usize, String> {
         let i = ou(&m, qui);
         if let Some(or) = o.get("_or") { m.joueurs[i].perso.or = n(or, 0.0) as i64 }
         let mut sortie = Sortie::default();
+        m.guildes.tout_permettre();
         match k {
             "_rien" => {}
             "_surveiller" => m.surveiller_les_echanges(),
@@ -211,7 +214,7 @@ fn rien_de_perdu_entre_joueurs_et_guildes() {
             let (sien, en_echange, d, or, a_une_guilde) = (j.lien.numero, j.en_echange, j.demandes, j.perso.or, !j.guilde.is_empty());
             let mut x = |n: i64| h.random_range(-1..n);
             let (a, b, p) = (x(36), x(36), x(3));
-            let o = match x(if a_une_guilde { 22 } else { 13 }) {
+            let o = match x(if a_une_guilde { 24 } else { 13 }) {
                 0 if !a_une_guilde => dico! { "k" => "guild_create", "nom" => format!("Guilde {i} {pas}") },
                 1 if d.guilde != 0 => dico! { "k" => "guild_accept" },
                 0..=4 if d.echange != 0 => dico! { "k" => "trade_accept" },
@@ -229,6 +232,7 @@ fn rien_de_perdu_entre_joueurs_et_guildes() {
                 19 => dico! { "k" => "guild_or_put", "n" => x(or.min(900) + 1) },
                 20 => dico! { "k" => "guild_or_take", "n" => x(500) },
                 21 => dico! { "k" => "guild_leave" },
+                22 | 23 => dico! { "k" => "guild_droit", "id" => format!("p{}", x(JOUEURS as i64)), "quoi" => ["inviter", "coffre", "coffre", "gerer"][(x(3) + 1) as usize], "oui" => x(4) > -1 },
                 _ => continue,
             };
             m.obeir(Ordre::Commande(sien, o));
