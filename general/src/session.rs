@@ -3,7 +3,7 @@
 use crate::{comptes::{self, Compte}, courrier::{Courrier, Envoi}, serveurs::Serveur};
 use anyhow::{Context, Result};
 use axum::extract::ws::{Message, WebSocket};
-use commun::{dico, langue::{LANGUES, Textes, m}, lien::{Debit, Entrees, Ordre, message, suivant}, noms::Noms, ticket::Ticket, variant::V};
+use commun::{dico, langue::{LANGUES, Textes, m}, lien::{Debit, Entrees, Ordre, message, suivant}, noms::Noms, ticket::{Permis, Ticket}, variant::V};
 use regex::Regex;
 use sqlx::PgPool;
 use std::{collections::HashMap, sync::{Arc, LazyLock, Mutex}, time::{Duration, Instant}};
@@ -44,6 +44,7 @@ const DIX_MINUTES: Duration = Duration::from_secs(600);
 const RATES_MAX: u32 = 100;
 const COURRIERS_MAX: u32 = 40;
 const COURRIERS_TOUS: u32 = 300;
+const ELEVES_MAX: u32 = 100;
 static IDENTIFIANT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9._-]{3,24}$").unwrap());
 static EMAIL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[^@\s]+@[^@\s]+\.[^@\s]+$").unwrap());
 
@@ -173,6 +174,14 @@ impl Session {
             }
             "a_serveurs" => self.donner_serveurs().await,   // même sans compte : la page « Choisis ton serveur »
             "a_entrer" => self.entrer(o.texte(0)).await,
+            "a_eleve" => self.creer_eleve(o).await,
+            "a_eleve_mdp" => {
+                let Some((_, p)) = self.permis(o.texte(0)) else { return self.erreur("net.code_incorrect_ou_trop_vieux").await };
+                let Some(c) = comptes::par_id(&base, &p.eleve).await? else { return Ok(()) };
+                if !mdp_eleve(o.texte(1)) { return self.erreur("net.le_mot_de_passe_doit_faire_au_2").await }
+                comptes::changer_mdp(&base, &c.id, o.texte(1)).await?;
+                self.auth("info", &m("net.nouveau_mot_de_passe_pour", &[&c.nom, &c.identifiant])).await
+            }
             autre => { debug!("Ordre inconnu : {}", autre.chars().take(40).collect::<String>()); Ok(()) }
         }
     }
@@ -197,19 +206,57 @@ impl Session {
     }
 
     async fn donner_serveurs(&mut self) -> Result<()> {
-        let l = self.g.serveurs.iter().map(|s| s.vue(&self.lg)).collect::<Vec<_>>();
+        let l = self.g.serveurs.iter().filter(|s| !s.cache).map(|s| s.vue(&self.lg)).collect::<Vec<_>>();
         self.dire("s_serveurs", [l.into()]).await
     }
 
     async fn entrer(&mut self, id: &str) -> Result<()> {
         let Some(c) = self.moi().await? else { return self.auth("logged_out", "").await };
+        if !self.g.serveurs.iter().any(|s| s.id == id) {   // les groupes ne sont pas reliés
+            return self.dire("s_entree", [dico! { "id" => id, "genre" => "", "adresse" => "", "ticket" => "" }]).await;
+        }
         let Some(s) = self.g.serveurs.iter().find(|s| s.id == id && s.ouvert()).cloned() else {
             self.auth("error", if self.lg == "en" { "This server is closed at the moment." } else { "Ce serveur est fermé pour le moment." }).await?;
             return self.donner_serveurs().await;
         };
-        let ticket = Ticket { serveur: s.id.clone(), compte: c.id, nom: c.nom, identifiant: c.identifiant, admin: c.admin, langue: self.lg.clone(),
-            jeu: self.jeu.clone(), fin: 0, numero: String::new() }.signer(&s.cle);
+        let ticket = self.ticket(&s, c);
         self.dire("s_entree", [dico! { "id" => &s.id, "genre" => &s.genre, "adresse" => &s.adresse, "ticket" => ticket }]).await
+    }
+
+    fn ticket(&self, s: &Serveur, c: Compte) -> String {
+        Ticket { serveur: s.id.clone(), compte: c.id, nom: c.nom, identifiant: c.identifiant, admin: c.admin, langue: self.lg.clone(), jeu: self.jeu.clone(),
+            email: (s.genre == "godot").then(|| c.email.unwrap_or_default()), fin: 0, numero: String::new() }.signer(&s.cle)
+    }
+
+    /// Ce que le serveur des groupes permet à ce professeur, s'il est bien connecté ici.
+    fn permis(&self, billet: &str) -> Option<(Arc<Serveur>, Permis)> {
+        let (s, p) = self.g.serveurs.iter().filter(|s| s.genre == "godot").find_map(|s| Some((s.clone(), Permis::lire(billet, &s.cle).ok()?)))?;
+        (self.compte.as_deref() == Some(p.professeur.as_str())).then_some((s, p))
+    }
+
+    /// Un professeur crée le compte d'un élève, sans e-mail. Il reçoit un ticket : son serveur de groupes sait alors qui ajouter.
+    async fn creer_eleve(&mut self, o: &Ordre) -> Result<()> {
+        let Some((s, p)) = self.permis(o.texte(0)) else { return self.erreur("net.code_incorrect_ou_trop_vieux").await };
+        let nom: String = o.texte(1).trim().chars().take(24).collect();
+        let (identifiant, mdp) = (comptes::propre(o.texte(2)), o.texte(3));
+        if nom.is_empty() { return self.erreur("net.ecris_le_prenom_de_l_eleve").await }
+        if !IDENTIFIANT.is_match(&identifiant) { return self.erreur("net.identifiant_3_a_24_lettres_sans").await }
+        if !mdp_eleve(mdp) { return self.erreur("net.le_mot_de_passe_doit_faire_au_2").await }
+        if !self.g.limites.encore("eleve", &p.professeur, ELEVES_MAX) { return self.erreur("net.trop_d_essais_attends_une").await }
+        let base = self.g.base.clone();
+        if comptes::par_identifiant(&base, &identifiant).await?.is_some() {
+            let debut: String = identifiant.chars().take(21).collect();
+            for n in 2..100 {
+                let libre = format!("{debut}{n}");
+                if comptes::par_identifiant(&base, &libre).await?.is_none() {
+                    return self.auth("error", &m("net.l_identifiant_est_deja_pris", &[&identifiant, &libre])).await;
+                }
+            }
+            return self.erreur("net.cet_identifiant_est_deja_pris").await;
+        }
+        let c = comptes::creer(&base, &nom, &identifiant, None, mdp, &self.lg).await?;
+        let ticket = self.ticket(&s, c);
+        self.dire("s_eleve", [ticket.into()]).await
     }
 
     async fn inscrire(&mut self, o: &Ordre) -> Result<()> {
@@ -230,7 +277,7 @@ impl Session {
         }
         let r = match &deja {
             Some(c) => comptes::refaire(&base, c, &nom, &identifiant, mdp).await.map(|()| c.id.clone()),
-            None => comptes::creer(&base, &nom, &identifiant, &email, mdp, &self.lg).await.map(|c| c.id),
+            None => comptes::creer(&base, &nom, &identifiant, Some(&email), mdp, &self.lg).await.map(|c| c.id),
         };
         match r {
             // Deux inscriptions au même instant : la base n'en accepte qu'une.
@@ -265,6 +312,8 @@ impl Session {
 }
 
 fn mdp_correct(mdp: &str) -> bool { mdp.chars().count() >= 6 && mdp.len() <= 1000 }
+/// Choisi par le professeur pour un enfant : quatre caractères suffisent, comme avant.
+fn mdp_eleve(mdp: &str) -> bool { mdp.chars().count() >= 4 && mdp.len() <= 1000 }
 fn email_correct(e: &str) -> bool { e.len() <= 200 && EMAIL.is_match(e) }
 fn deja_pris<T>(r: &std::result::Result<T, sqlx::Error>) -> bool {
     matches!(r, Err(e) if e.as_database_error().is_some_and(|d| d.is_unique_violation()))

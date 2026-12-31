@@ -19,8 +19,20 @@ pub struct Ticket {
     pub admin: bool,
     pub langue: String,
     pub jeu: String,
+    /// Pour l'ancien serveur seulement : le professeur voit l'e-mail de ses élèves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
     pub fin: u64,
     pub numero: String,
+}
+
+/// L'autre sens : le serveur des groupes dit « ce professeur peut créer un élève » (élève vide), ou « celui-là est bien son élève ».
+/// Forme : P1.<données>.<signature>, avec la clé de ce serveur (Robot Combat, scripts/net/ticket.gd).
+#[derive(Serialize, Deserialize)]
+pub struct Permis {
+    pub professeur: String,
+    pub eleve: String,
+    pub fin: u64,
 }
 
 pub fn maintenant() -> u64 {
@@ -50,6 +62,15 @@ pub fn ouvrir<T: DeserializeOwned>(sorte: &str, billet: &str, cle: &str) -> Resu
     signature(cle, texte).verify_slice(&sig).ok().context("signature fausse")?;
     let donnees = texte.strip_prefix(sorte).and_then(|t| t.strip_prefix('.')).context("autre sorte de billet")?;
     Ok(serde_json::from_slice(&STANDARD.decode(donnees)?)?)
+}
+
+impl Permis {
+    pub fn lire(billet: &str, cle: &str) -> Result<Permis> {
+        ensure!(billet.len() < 2000, "permis trop long");
+        let p: Permis = ouvrir("P1", billet, cle)?;
+        ensure!(p.fin >= maintenant(), "permis trop vieux");
+        Ok(p)
+    }
 }
 
 impl Ticket {
@@ -88,7 +109,17 @@ mod essais {
 
     fn ticket() -> Ticket {
         Ticket { serveur: "jeu1".into(), compte: "u12".into(), nom: "Léa".into(), identifiant: "lea".into(), admin: false,
-            langue: "fr".into(), jeu: "rero".into(), fin: 0, numero: String::new() }
+            langue: "fr".into(), jeu: "rero".into(), email: None, fin: 0, numero: String::new() }
+    }
+
+    #[test]
+    fn un_permis_ne_vaut_que_pour_sa_cle_et_une_minute() {
+        let p = |fin| sceller("P1", &Permis { professeur: "u3".into(), eleve: "u12".into(), fin }, CLE);
+        let bon = Permis::lire(&p(maintenant() + 60), CLE).unwrap();
+        assert_eq!((bon.professeur.as_str(), bon.eleve.as_str()), ("u3", "u12"));
+        assert!(Permis::lire(&p(maintenant() - 1), CLE).is_err(), "trop vieux");
+        assert!(Permis::lire(&p(maintenant() + 60), "fedcba9876543210fedcba9876543210").is_err(), "autre clé");
+        assert!(Permis::lire(&ticket().signer(CLE), CLE).is_err(), "un ticket n'est pas un permis");
     }
 
     #[test]

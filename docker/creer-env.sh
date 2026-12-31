@@ -23,7 +23,7 @@ if [ "${1:-}" = vps ]; then
     regler SMTP_$m "$v"
   done
 fi
-for m in MDP_POSTGRES MDP_GENERAL MDP_JEU1 CLE_JEU1 CLE_SUIVI; do regler $m "$(openssl rand -hex 24)"; done
+for m in MDP_POSTGRES MDP_GENERAL MDP_JEU1 CLE_JEU1 CLE_ROBOT CLE_SUIVI; do regler $m "$(openssl rand -hex 24)"; done
 regler PORT_GENERAL 9180
 regler PORT_JEU1 9181
 # Les adresses que les jeux utilisent ; sur le VPS : wss://...

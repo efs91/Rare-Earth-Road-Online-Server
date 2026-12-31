@@ -11,7 +11,7 @@ pub fn routes(g: Arc<General>) -> Router {
 }
 
 async fn serveurs(State(g): State<Arc<General>>) -> Json<Value> {
-    Json(g.serveurs.iter().map(|s| json!({"id": s.id, "nom": s.nom, "genre": s.genre, "interne": s.interne, "ouvert": s.ouvert()})).collect())
+    Json(g.serveurs.iter().filter(|s| !s.cache).map(|s| json!({"id": s.id, "nom": s.nom, "genre": s.genre, "interne": s.interne, "ouvert": s.ouvert()})).collect())
 }
 
 /// Dans la même forme que donnees.py du site (_comptes).

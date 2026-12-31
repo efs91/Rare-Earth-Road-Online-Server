@@ -50,8 +50,9 @@ pub async fn par_les_deux(base: &PgPool, t: &str) -> Result<Option<Compte>> {
 
 pub fn propre(t: &str) -> String { t.trim().to_lowercase() }
 
-pub async fn creer(base: &PgPool, nom: &str, identifiant: &str, email: &str, mdp: &str, langue: &str) -> Result<Compte> {
-    let q = format!("insert into comptes (id, nom, identifiant, email, mdp, langue, cree) values ('u' || nextval('comptes_numero'), $1, $2, $3, $4, $5, $6) returning {COLONNES}");
+/// Sans e-mail : l'élève d'un professeur, qui n'a rien à confirmer.
+pub async fn creer(base: &PgPool, nom: &str, identifiant: &str, email: Option<&str>, mdp: &str, langue: &str) -> Result<Compte> {
+    let q = format!("insert into comptes (id, nom, identifiant, email, mdp, langue, cree, confirme) values ('u' || nextval('comptes_numero'), $1, $2, $3, $4, $5, $6, $3::text is null) returning {COLONNES}");
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(q)).bind(brut(nom)).bind(identifiant).bind(email).bind(secret::chiffrer(mdp).await?).bind(langue).bind(ici()).fetch_one(base).await?)
 }
 

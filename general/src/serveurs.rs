@@ -18,8 +18,13 @@ pub struct Serveur {
     /// L'adresse que les jeux utilisent.
     pub adresse: String,
     /// Son adresse vue d'ici, hote:port, pour savoir s'il est ouvert.
+    #[serde(default)]
     pub interne: String,
     pub cle: String,
+    /// Celui des groupes de Robot Combat : on y entre avec son compte, mais il n'est pas dans la liste des mondes.
+    /// Il est ailleurs : c'est le jeu qui voit s'il répond.
+    #[serde(default)]
+    pub cache: bool,
     /// Nombre de joueurs, INCONNU ou FERME.
     #[serde(skip)]
     etat: AtomicI64,
@@ -41,12 +46,13 @@ impl Serveur {
 
 pub fn ouvrir() -> Result<Vec<Arc<Serveur>>> {
     let liste: Vec<Serveur> = serde_json::from_str(&env::var("SERVEURS").context("Réglage SERVEURS manquant")?).context("SERVEURS illisible")?;
-    let liste: Vec<_> = liste.into_iter().map(Arc::new).collect();
+    let liste: Vec<_> = liste.into_iter().filter(|s| !(s.cache && s.cle.is_empty())).map(Arc::new).collect();   // sans clé, il n'est pas relié
     for (i, s) in liste.iter().enumerate() {
         ensure!(s.cle.len() >= 32, "Serveur {} : clé trop courte", s.id);
         ensure!(s.genre == "rust" || s.genre == "godot", "Serveur {} : genre inconnu", s.id);
         ensure!(liste[..i].iter().all(|a| a.id != s.id && a.cle != s.cle), "Serveur {} : numéro ou clé en double", s.id);
-        s.etat.store(FERME, Ordering::Relaxed);
+        s.etat.store(if s.cache { INCONNU } else { FERME }, Ordering::Relaxed);
+        if s.cache { continue }
         let s = s.clone();
         tokio::spawn(async move {
             loop {

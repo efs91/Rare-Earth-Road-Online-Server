@@ -63,6 +63,14 @@ Il n'y en a plus. Pour en relancer un, vide, un jour :
 
 Le jeu y va s'il est lancé avec `-- --serveur=ws://127.0.0.1:9180/general`. **Ne jamais lancer** `docker compose down -v` sur le VPS : le `-v` efface toutes les données.
 
+## Robot Combat : un seul compte pour tout
+
+Robot Combat se connecte ici, comme les autres jeux. Ses groupes de classe sont restés sur l'ancien serveur (efs91.fr) : le joueur y entre avec un ticket signé, sans rien taper. Dans `SERVEURS`, c'est le serveur `robot`, marqué `cache` : il n'est jamais proposé comme un monde.
+
+Pour relier les deux, **une seule fois**, après la mise en ligne du serveur : lancer `relier-robot-combat.bat`, puis coller la commande sur l'ancien serveur. La clé est `CLE_ROBOT` ici et `TICKET_CLE` là-bas ; `docker/creer-env.sh` l'invente si elle manque.
+
+Un professeur crée toujours les comptes de ses élèves et change leur mot de passe : l'ancien serveur confirme que c'est bien son groupe, puis le compte est créé ou changé ici.
+
 ## Retrouver un objet
 
 Tout ce qu'un joueur gagne, achète, vend, jette, ramasse, améliore, casse, échange ou met au coffre de sa guilde est noté pendant 30 jours. Pour lire les 50 dernières lignes de `p12`, sur le VPS, dans `/srv/rero` :
@@ -81,7 +89,7 @@ Il pose ses questions au serveur général et aux serveurs de jeu, aux adresses 
 - **Navigateurs :** en ligne, seuls les sites écrits dans `ORIGINES` peuvent ouvrir le jeu.
 - **Messages :** trop nombreux ou trop gros, la connexion est coupée.
 - **Mots de passe :** jamais gardés en clair. Cinq erreurs de suite, et le compte attend une minute. Un code reçu par e-mail s'annule après dix erreurs.
-- **Professeurs :** impossible d'en créer un ici.
+- **Professeurs :** impossible d'en créer un ici. C'est le serveur des groupes de Robot Combat qui dit qui est professeur.
 - **Docker :** chaque programme a sa limite de mémoire et de cœurs, sans aucun droit sur le reste de la machine.
 
 ## Les copies de secours

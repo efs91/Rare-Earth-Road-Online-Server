@@ -80,7 +80,9 @@ services:
       # Les serveurs que les joueurs peuvent choisir. « adresse » : vue par les jeux ; « interne » : vue d'ici.
       SERVEURS: |
         [{"id": "jeu1", "genre": "rust", "nom": {"fr": "Nouveau serveur", "en": "New server"},
-          "adresse": "${ADRESSE_JEU1}", "interne": "jeu1:9080", "cle": "${CLE_JEU1:?}"}]
+          "adresse": "${ADRESSE_JEU1}", "interne": "jeu1:9080", "cle": "${CLE_JEU1:?}"},
+         {"id": "robot", "genre": "godot", "nom": {"fr": "Groupes de Robot Combat", "en": "Robot Combat groups"}, "cache": true,
+          "adresse": "wss://combat-robot.efs91.fr/ws", "cle": "${CLE_ROBOT:-}"}]
       SMTP_HOST: ${SMTP_HOST:-}   # vide : pas d'e-mails, les codes sont écrits dans le journal
       SMTP_PORT: ${SMTP_PORT:-}
       SMTP_USER: ${SMTP_USER:-}
