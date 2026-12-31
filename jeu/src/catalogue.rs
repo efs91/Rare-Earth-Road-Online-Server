@@ -47,7 +47,7 @@ impl Default for Stats {
 #[serde(default)]
 pub struct Progression {
     #[serde(deserialize_with = "entier")] pub niveau_max: i64,
-    pub xp_mob_base: f64, pub xp_mob_exp: f64, pub sp_niveau: Vec<f64>, pub sp_chasse: f64, pub sp_ecart_max: f64, pub sp_ecart_xp: f64, pub sp_ecart_sp: f64,
+    pub xp_mob_base: f64, pub xp_mob_exp: f64, pub sp_niveau: Vec<f64>, pub sp_ecart_max: f64, pub sp_ecart_xp: f64, pub sp_ecart_sp: f64,
     #[serde(deserialize_with = "entier")] pub points_par_niveau: i64,
     pub ecart_libre: f64, pub ecart_malus: f64, pub fort_x: f64, pub fort_seuil: f64, pub fort_malus: f64, pub mort_perte_xp: f64,
     #[serde(deserialize_with = "entier")] pub maitrise_totale: i64,
@@ -57,7 +57,7 @@ pub struct Progression {
 }
 impl Default for Progression {
     fn default() -> Self {
-        Self { niveau_max: 100, xp_mob_base: 0.0, xp_mob_exp: 1.0, sp_niveau: vec![], sp_chasse: 0.7, sp_ecart_max: 9.0, sp_ecart_xp: 0.1, sp_ecart_sp: 0.1, points_par_niveau: 3, ecart_libre: 3.0,
+        Self { niveau_max: 100, xp_mob_base: 0.0, xp_mob_exp: 1.0, sp_niveau: vec![], sp_ecart_max: 9.0, sp_ecart_xp: 0.1, sp_ecart_sp: 0.1, points_par_niveau: 3, ecart_libre: 3.0,
             ecart_malus: 0.1, fort_x: 1.5, fort_seuil: 10.0, fort_malus: 0.0, mort_perte_xp: 0.02, maitrise_totale: 300, sp_maitrise_base: 40, palier_rang: 10, maitrise_competence: 0.02,
             rang_puissance: 0.2, rang_effet: 0.1 }
     }

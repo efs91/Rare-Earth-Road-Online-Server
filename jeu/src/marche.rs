@@ -1,5 +1,5 @@
 //! Marcher jusqu'à un point (RpgWorld._walk), pour un joueur comme pour un monstre.
-use crate::{chemin::{Point, TUILE, Trouve, suivre}, combat::Combattant, monde::{Contexte, DT}};
+use crate::{chemin::{PRES, Point, TUILE, Trouve, precis, suivre}, combat::Combattant, monde::{Contexte, DT}};
 use std::sync::{Arc, OnceLock};
 
 /// Un grand détour, calculé à côté du monde.
@@ -32,9 +32,15 @@ impl Marche {
             if loin < self.meilleur - TUILE * 0.5 { (self.meilleur, self.meilleur_a) = (loin, cx.temps) }
             else if cx.temps - self.meilleur_a > 4.0 { return Avance::Abandon("jeu.je_ne_peux_pas_aller_la_bas") }
         }
+        let pret = cx.temps >= self.recalcul;
+        // Au clavier, un joueur change de direction sans arrêt : tout près, il repart aussitôt. Seul un long calcul attend son tour.
+        if !monstre && !pret && self.dest.is_none() && loin < PRES {
+            let l = precis(&cx.s.carte, moi.pos, p, 600, false);
+            if !l.is_empty() { (self.dest, self.chemin) = (Some(p), l); self.chemin.reverse() }
+        }
         // Celui qu'on suit bouge tout le temps : un grand détour reste bon tant qu'il n'est pas allé trop loin.
         let ecart = if self.detour.is_empty() && self.calcul.is_none() { 0.0 } else { 10.0 * TUILE };
-        let (autre, pret) = (self.dest.is_none_or(|d| d.loin(p) > ecart), cx.temps >= self.recalcul);
+        let autre = self.dest.is_none_or(|d| d.loin(p) > ecart);
         if autre && pret { (self.dest, self.detour, self.calcul) = (Some(p), vec![], None); self.chemin.clear() }
         if self.chemin.is_empty() {
             if autre && !pret { return Avance::EnRoute }

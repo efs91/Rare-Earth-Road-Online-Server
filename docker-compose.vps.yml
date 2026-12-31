@@ -1,7 +1,26 @@
-# En plus, sur le VPS seulement : le serveur général envoie les codes par e-mail, par le même relais que l'ancien serveur.
+# En plus, sur le VPS seulement : le serveur web, et les codes envoyés par e-mail (relais installé dans /srv/smtp-relais).
 services:
   general:
     networks: [prive, public, mail-relay]
 
+  # Sur le réseau du VPS lui-même : il voit la vraie adresse de chaque joueur, et le pare-feu compte.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+    network_mode: host
+    environment: { DOMAINE: "${DOMAINE:?}" }
+    volumes: ["./docker/Caddyfile:/etc/caddy/Caddyfile:ro", "./web:/srv/web:ro", "caddy:/data"]
+    tmpfs: [/config]
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 200
+
 networks:
   mail-relay: { external: true }
+
+volumes:
+  caddy:

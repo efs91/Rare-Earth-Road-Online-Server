@@ -96,7 +96,7 @@ thread_local! {
 }
 
 /// Les points par où passer ; vide : impossible d'approcher. « max » : cases regardées avant d'abandonner.
-fn precis(c: &Carte, de: Point, a: Point, max: usize, monstre: bool) -> Vec<Point> {
+pub fn precis(c: &Carte, de: Point, a: Point, max: usize, monstre: bool) -> Vec<Point> {
     let s = case_de(c, de);
     let mut g = case_de(c, a);
     let direct = c.passable(g.0, g.1, monstre);
@@ -140,7 +140,7 @@ fn lisser(c: &Carte, de: Point, points: &[Point], monstre: bool) -> Vec<Point> {
 
 // ------------------------------------------------------------ de loin
 
-const PRES: f32 = 24.0 * TUILE;
+pub const PRES: f32 = 24.0 * TUILE;
 const MORCEAU: f32 = 40.0 * TUILE;
 
 pub struct Chemins {

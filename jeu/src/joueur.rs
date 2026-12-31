@@ -853,7 +853,9 @@ impl Joueur {
         let mut recharges: Vec<(V, V)> = self.recharges.iter().filter_map(|(s, fin)| Some((V::from(r.c.competences.get_index(*s)?.0), dixieme(*fin)))).collect();
         if self.potion_a > temps { recharges.push(("potion".into(), dixieme(self.potion_a))) }
         let effets = self.moi.etats.0.iter().map(|e: &Etat| (e.quoi.nom().into(), liste![(e.valeur * 100.0).round() / 100.0, dixieme(e.fin)])).collect();
-        let mut l = vec![("vie", dixieme(self.moi.vie)), ("mana", dixieme(self.mana)), ("ville", ville.into()), ("task", but.into()), ("target", cible.into()), 
+        // Au clavier, son jeu le fait avancer à l'écran sans nous attendre : il lui faut sa vitesse, et savoir quand il ne peut pas marcher.
+        let vitesse = if self.moi.mort || self.moi.etats.fige() || temps < self.moi.occupe { 0.0 } else { self.vitesse(r) };
+        let mut l = vec![("vitesse", dixieme(vitesse)), ("vie", dixieme(self.moi.vie)), ("mana", dixieme(self.mana)), ("ville", ville.into()), ("task", but.into()), ("target", cible.into()), 
             ("retour", dixieme(self.retour)), ("repaire", dixieme(self.depart)), ("protege", if self.protege > temps { dixieme(self.protege) } else { 0.0.into() }),
             ("transport", self.vue_du_transport(r)), ("cours", self.cours_du_jour(r, d.demande, ville)),
             ("dead", self.moi.mort.into()), ("recharges", V::Dico(recharges)), ("buffs", V::Dico(effets))];

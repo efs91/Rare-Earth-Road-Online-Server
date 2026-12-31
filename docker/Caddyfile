@@ -1,0 +1,77 @@
+# Le serveur web : il s'occupe tout seul du HTTPS. Après un changement : docker compose restart caddy (coupe les joueurs une seconde).
+{
+	admin off
+	email contact@{$DOMAINE}
+}
+
+(commun) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+# Le jeu. Seuls /general et /jeu passent : ne jamais ajouter /suivi ni /programmes.
+jeu.{$DOMAINE} {
+	import commun
+	handle /general {
+		reverse_proxy 127.0.0.1:9180
+	}
+	handle /jeu {
+		reverse_proxy 127.0.0.1:9181
+	}
+	handle {
+		respond 404
+	}
+}
+
+www.{$DOMAINE} {
+	redir https://{$DOMAINE}{uri} permanent
+}
+
+# RERO 2D dans le navigateur. Chaque fichier est redemandé à chaque visite : une mise à jour est prise tout de suite.
+2d.{$DOMAINE} {
+	import commun
+	root * /srv/web/2d
+	header Cache-Control no-cache
+	encode zstd gzip
+	file_server {
+		precompressed gzip
+	}
+}
+
+# Le suivi des joueurs. Il a son propre mot de passe.
+telemetry.{$DOMAINE} {
+	import commun
+	reverse_proxy 127.0.0.1:9087
+}
+
+# Le site.
+{$DOMAINE} {
+	import commun
+	encode zstd gzip
+	root * /srv/web/site
+
+	# Les téléchargements du jeu (17 Go), envoyés par l'onglet Build de Godot. Seuls les fichiers finis sont donnés.
+	@jeu path /download/version.json /download/version-linux.json /download/*.pck /download/*.zip
+	handle @jeu {
+		root * /srv/web
+		header Cache-Control no-cache
+		file_server
+	}
+	handle /download/* {
+		error 404
+	}
+	handle {
+		@images path /img/* /film/* /son/* /fonts/* /carte/* /video/*
+		header @images Cache-Control "public, max-age=86400"
+		file_server
+	}
+	handle_errors {
+		root * /srv/web/site
+		rewrite * /404.html
+		file_server
+	}
+}

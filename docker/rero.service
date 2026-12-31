@@ -1,0 +1,18 @@
+# Démarre et arrête tout dans le bon ordre : le jeu sauvegarde avant que la base de données s'arrête.
+[Unit]
+Description=Rare Earth Road Online
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/srv/rero
+ExecStart=/usr/bin/docker compose up -d --no-build
+ExecStop=/usr/bin/docker compose stop
+TimeoutStartSec=300
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target docker.service

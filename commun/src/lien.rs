@@ -36,7 +36,7 @@ impl Entrees {
         self.sites.is_empty() || h.get("origin").is_none_or(|o| o.to_str().is_ok_and(|o| self.sites.contains(&o.to_lowercase())))
     }
 
-    /// Sans Apache devant, on ne sait pas qui est qui : seul le total compte. Une classe entière peut partager la même adresse.
+    /// Sans Caddy devant, on ne sait pas qui est qui : seul le total compte. Une classe entière peut partager la même adresse.
     fn prendre(self: &Arc<Self>, ip: &str) -> Option<Place> {
         let mut o = self.ouvertes.lock().unwrap();
         let libre = o.values().sum::<usize>() < self.max && (ip == INCONNUE || o.get(ip).is_none_or(|n| *n < self.par_adresse));
@@ -133,7 +133,7 @@ pub async fn suivant(ws: &mut WebSocket) -> Option<Bytes> {
     }
 }
 
-/// L'adresse du joueur, donnée par Apache (le dernier élément est le seul qu'il écrit lui-même).
+/// L'adresse du joueur, donnée par Caddy (le dernier élément est le seul qu'il écrit lui-même).
 fn origine(h: &HeaderMap) -> String {
     h.get("x-forwarded-for").and_then(|v| v.to_str().ok()).and_then(|v| v.rsplit(',').next()).unwrap_or(INCONNUE).trim().chars().take(64).collect()
 }

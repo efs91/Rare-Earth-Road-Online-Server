@@ -13,74 +13,63 @@ Le plan complet est dans `Rare-Earth-Road-Online/docs/serveur_rust/plan_complet.
 
 - Lot 7 : le site de suivi (dossier `Rare-Earth-Online-telemetry`) connaît les deux serveurs. Le jeu de rôle de Robot Combat peut aller sur le nouveau. Les connexions sont limitées, et les bases sont copiées chaque jour.
 
-## Choisir son serveur depuis Godot
+## Où vont les jeux
 
-Lance RERO, RERO 2D ou Robot Combat depuis l'éditeur. Dans RERO et RERO 2D, la page « Choisis ton serveur » arrive avant la connexion. Dans Robot Combat, elle arrive en cliquant sur « Jeu de rôle » ; les groupes et les autres modes restent sur le serveur actuel.
+RERO, RERO 2D et le jeu de rôle de Robot Combat vont tous sur le serveur en ligne, `jeu.rare-earth-road.fr`, dans Godot comme une fois publiés. Dans Robot Combat, les comptes de départ, les groupes et les autres modes restent sur l'ancien serveur.
 
-| Dans la liste | Où |
-|---|---|
-| Serveur actuel | En ligne, l'ancien |
-| Nouveau serveur | En ligne, après `mettre-en-ligne.bat` |
-| Nouveau serveur, sur ce PC | Docker, sur ce PC |
-| Serveur actuel, sur ce PC | Docker, sur ce PC |
+La liste est dans `scripts/net/serveurs.gd`. Avec un deuxième serveur dedans, la page « Choisis ton serveur » revient toute seule.
 
-Chaque ligne garde ses propres personnages. Les comptes du serveur actuel en ligne et ceux du nouveau sont séparés : un nouveau mot de passe sur l'un ne change pas l'autre.
+## En ligne : le VPS réservé au jeu
 
-**Les joueurs ne voient rien de tout ça :** un jeu publié va toujours sur le serveur actuel. Pour leur ouvrir le nouveau : ajouter `"nouveau"` à `POUR_TOUS` dans `scripts/net/serveurs.gd`, dans les trois jeux.
+L'ancien serveur reste sur l'ancien VPS (`combat-robot.efs91.fr`, `rero.efs91.fr`) : rien ici n'y touche.
 
-## Mettre en ligne, à côté de l'ancien serveur
+| Adresse | Quoi | Sur le VPS |
+|---|---|---|
+| `rare-earth-road.fr` | Le site | `/srv/rero/web/site` |
+| `jeu.rare-earth-road.fr` | Le serveur : `/general` et `/jeu` | `/srv/rero` |
+| `rare-earth-road.fr/download` | RERO à télécharger et ses mises à jour, envoyés par l'onglet Build de Godot | `/srv/rero/web/download` |
+| `2d.rare-earth-road.fr` | RERO 2D, qui va directement sur le nouveau serveur | `/srv/rero/web/2d` |
+| `telemetry.rare-earth-road.fr` | Le suivi des joueurs, avec son mot de passe | `/srv/suivi` |
+| (pas visible d'Internet) | Le relais d'e-mails Microsoft | `/srv/smtp-relais` |
 
-L'ancien serveur (`~/combat-robot`) continue tel quel. Le nouveau s'installe dans `~/rero-serveur`, avec ses propres bases.
+**Depuis ce PC, avec la clé `.ssh\id_ed25519_rero`** (l'adresse du VPS est la ligne `VPS=` de `.env`) :
 
-1. Double-cliquer sur `mettre-en-ligne.bat`. Il prépare les programmes sur ce PC, les envoie, puis les installe. Le mot de passe du VPS est demandé deux fois, et peut-être une de plus pour `sudo`. Son adresse est la ligne `VPS=` de `.env`.
-2. La première fois seulement, dans ISPConfig : Sites > `rero.efs91.fr` > Options > Apache Directives, coller les lignes de `docker/apache-directives.conf` sous ce qui y est déjà.
-3. Dans Godot, choisir « Nouveau serveur ».
+- `mettre-en-ligne.bat` : construit, envoie et installe le serveur. Il copie d'abord les bases et ne touche pas aux personnages. Les joueurs sont coupés quelques secondes.
+- `envoyer-le-site.bat` : envoie le site (`dev/www/rero`). La version d'avant reste dans `web/site.avant`.
+- `envoyer-rero-2d.bat` : envoie la version web déjà faite de RERO 2D (son dossier `build/web`).
+- `recuperer-les-copies.bat` : ramène les copies de secours du VPS dans `sauvegardes/vps`.
 
-La première fois, il reprend une copie des comptes et des personnages de l'ancien. Ensuite, chacun avance de son côté.
+**Sur le VPS**, dans `/srv/rero` :
 
-**Pour une mise à jour :** relancer `mettre-en-ligne.bat`. Il fait d'abord une copie des bases, et ne touche pas aux personnages. Les joueurs connectés sont coupés quelques secondes.
+- Voir si tout va bien : `docker compose ps`
+- Lire le journal : `docker compose logs -f jeu1`
+- Arrêter, démarrer : `systemctl stop rero`, `systemctl start rero`
 
-**Pour l'arrêter :** `cd ~/rero-serveur && sudo docker compose stop`. L'ancien n'en dépend pas.
+**Comment il est protégé :** connexion par clé ou par mot de passe long (5 erreurs : adresse bloquée une heure ou plus, par fail2ban), pare-feu ouvert pour SSH et le web seulement, mises à jour de sécurité automatiques. S'il doit redémarrer pour ça, c'est à 5 h ; le jeu sauvegarde d'abord et revient tout seul, en moins d'une minute.
 
-## Essayer sur ce PC
+**Le HTTPS** est géré par Caddy (`docker/Caddyfile`), sans rien à renouveler.
 
-Ouvrir Docker Desktop : les serveurs démarrent tout seuls. Ensuite, lancer le jeu depuis Godot, ou double-cliquer sur :
+**Tout réinstaller sur un VPS Ubuntu neuf :** installer `docker.io` et `docker-compose-v2`, poser le relais dans `/srv/smtp-relais` (son `.env`, puis `docker compose create`), lancer `mettre-en-ligne.bat`, puis remettre une copie de secours. Un dossier `data` de l'ancien serveur posé dans `/srv/rero/reprise/data` est repris la première fois.
 
-- `essayer-rero.bat` pour RERO
-- `essayer-rero-2d.bat` pour RERO 2D
+## Un serveur sur ce PC
 
-L'ancien et le nouveau jouent chacun avec leur **copie** de `data` : le vrai serveur ne change pas.
-
-## Lancer
-
-Docker doit être ouvert. La première fois seulement, pour créer les mots de passe des bases :
-
-    bash docker/creer-env.sh
-
-Puis, sur le PC (ajouter `sudo` devant sur le VPS) :
+Il n'y en a plus. Pour en relancer un, vide, un jour :
 
     docker compose up -d --build
 
-Avec en plus le serveur actuel, pour choisir entre les deux :
-
-    docker compose --profile essai up -d --build
-
-- Voir si tout va bien : `docker compose --profile essai ps`
-- Lire le journal : `docker compose logs -f jeu1`
-- Arrêter : `docker compose --profile essai stop`
-- **Ne jamais lancer** `docker compose down -v` : le `-v` efface toutes les données.
+Le jeu y va s'il est lancé avec `-- --serveur=ws://127.0.0.1:9180/general`. **Ne jamais lancer** `docker compose down -v` sur le VPS : le `-v` efface toutes les données.
 
 ## Retrouver un objet
 
-Tout ce qu'un joueur gagne, achète, vend, jette, ramasse, améliore, casse, échange ou met au coffre de sa guilde est noté pendant 30 jours. Pour lire les 50 dernières lignes de `p12` :
+Tout ce qu'un joueur gagne, achète, vend, jette, ramasse, améliore, casse, échange ou met au coffre de sa guilde est noté pendant 30 jours. Pour lire les 50 dernières lignes de `p12`, sur le VPS, dans `/srv/rero` :
 
     docker compose exec postgres psql -U postgres -d jeu1 -c "select quand, faits from journal where perso = 'p12' order by quand desc limit 50"
 
 ## Le site de suivi
 
-Il pose ses questions au serveur général et aux serveurs de jeu, aux adresses `/suivi/…`, avec la clé `CLE_SUIVI` de `.env`. Sans cette clé, ces adresses n'existent pas. `docker/creer-env.sh` l'ajoute si elle manque. Sa mise en place est dans le `LISEZMOI.md` du site.
+Il pose ses questions au serveur général et aux serveurs de jeu, aux adresses `/suivi/…`, avec la clé `CLE_SUIVI` de `.env`. Sans cette clé, ces adresses n'existent pas. `docker/creer-env.sh` l'ajoute si elle manque. Sur le VPS, il se met à jour à part : `cd /srv/suivi && git pull && docker compose up -d --build`.
 
-**À ne jamais montrer sur Internet :** `/suivi` et `/programmes`. Apache ne doit laisser passer que `/general` et `/jeu`.
+**À ne jamais montrer sur Internet :** `/suivi` et `/programmes`. Caddy ne laisse passer que `/general` et `/jeu`.
 
 ## La sécurité
 
@@ -93,7 +82,7 @@ Il pose ses questions au serveur général et aux serveurs de jeu, aux adresses 
 
 ## Les copies de secours
 
-Chaque jour, les bases sont copiées dans `sauvegardes`, et gardées 14 jours. Pour remettre celle d'un jour (**ce qui a été fait depuis est perdu**) :
+Chaque jour, sur le VPS, les bases sont copiées dans `/srv/rero/sauvegardes`, et gardées 14 jours. Pour remettre celle d'un jour (**ce qui a été fait depuis est perdu**) :
 
     docker compose stop general jeu1
     docker compose exec -T postgres pg_restore -U postgres --clean --if-exists -d jeu1 < sauvegardes/auto_jeu1_2026-12-29.dump
@@ -103,7 +92,7 @@ Pour les comptes : pareil, avec `general` à la place de `jeu1`.
 
 ## Reprendre les données de l'ancien serveur
 
-C'est déjà fait sur ce PC. Pour recommencer avec un dossier `data` plus récent :
+C'est déjà fait. Pour recommencer, sur le VPS, avec un dossier `data` plus récent posé dans `/srv/rero` :
 
     docker compose stop general jeu1
     docker compose run --rm -v ./data:/data:ro general --importer /data --remplacer
@@ -111,12 +100,6 @@ C'est déjà fait sur ce PC. Pour recommencer avec un dossier `data` plus récen
     docker compose up -d
 
 `--remplacer` **efface** les comptes et les personnages du nouveau serveur avant de reprendre ceux de `data`. Si un total est faux, rien n'est gardé.
-
-## Mettre à jour ce PC
-
-    docker compose --profile essai up -d --build
-
-Les données ne sont pas touchées : elles sont dans un espace à part des programmes.
 
 ## Les programmes
 
@@ -127,19 +110,18 @@ Les données ne sont pas touchées : elles sont dans un espace à part des progr
 | `postgres` | La base de données | aucun |
 | `bases` | Crée les bases manquantes, puis s'arrête | aucun |
 | `sauvegardes` | Copie les bases chaque jour | aucun |
-| `ancien` | Le serveur actuel (Godot), avec le profil `essai` | 9182 |
 
 La mémoire et les cœurs donnés au jeu se règlent dans `.env`. **Garde ce fichier :** sans lui, les bases ne s'ouvrent plus.
 
 ## Quand Robot Combat change
 
-- La carte, les règles, les textes ou les noms interdits : `exporter-carte.bat`, puis relancer avec `--build`. Le serveur refuse de démarrer avec une carte abîmée, et refuse les jeux qui n'ont pas les mêmes règles que lui.
+- La carte, les règles, les textes ou les noms interdits : `exporter-carte.bat`, puis `mettre-en-ligne.bat`. Le serveur refuse de démarrer avec une carte abîmée, et refuse les jeux qui n'ont pas les mêmes règles que lui.
 - Les calculs (personnages, trajets, combats, compétences, monstres, XP, butin, objets, quêtes, groupes, duels, échanges, guildes) : `verifier.bat` fait jouer les mêmes situations à Godot et au serveur Rust, et montre toute différence (environ 3 minutes).
 - `scripts/net` : recopier `net.gd`, `net_link.gd`, `lien_rust.gd`, `serveurs.gd`, `ticket.gd` et `accounts.gd` dans RERO, puis `python tools/maj.py` dans RERO 2D.
 
 ## L'adresse dans les jeux
 
-Si l'adresse finit par `/general`, le jeu passe par le serveur général et le choix du serveur. Sinon, il se connecte comme avant. En ligne, l'adresse n'a pas changé. S'il n'y a qu'un serveur, le choix n'apparaît pas. Les adresses proposées sont dans `scripts/net/serveurs.gd`.
+Si l'adresse finit par `/general`, le jeu passe par le serveur général et le choix du serveur. Sinon, il se connecte comme avant.
 
 ## Ce qui ne va jamais sur GitHub
 

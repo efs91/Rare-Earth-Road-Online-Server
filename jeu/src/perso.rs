@@ -339,8 +339,8 @@ impl Perso {
 
     pub fn niveau_vu(&self) -> i64 { self.niveau + self.autres.get("niveaux_plus").map_or(0, |v| n(v, 0.0) as i64) }
 
-    /// SP que vaut cette XP : ils suivent la barre d'XP. Un niveau gagné en chassant donne « sp_chasse » de ce que coûtent les compétences
-    /// de ce niveau, quel que soit le monstre ; plusieurs niveaux d'un coup comptent chacun leur part.
+    /// SP que vaut cette XP : ils suivent la barre d'XP. Un niveau gagné en chassant donne ses « sp_niveau » (calculés par
+    /// gen_rpg.py), quel que soit le monstre ; plusieurs niveaux d'un coup comptent chacun leur part.
     pub fn sp_pour(&self, r: &Regles, xp: f64) -> f64 { self.sp_depuis(r, self.xp as f64, xp) }
     /// SP pour 1 XP, au début de son niveau.
     pub fn sp_pour_1_xp(&self, r: &Regles) -> f64 { self.sp_depuis(r, 0.0, 1.0) }
@@ -355,7 +355,7 @@ impl Perso {
             sp += p.sp_niveau[n as usize - 1] * pris / besoin;
             (xp, avance) = (xp - pris, 0.0);
         }
-        (sp + dernier * xp.max(0.0) / (xp_du_niveau(r, fin) as f64).max(1.0)) * p.sp_chasse
+        sp + dernier * xp.max(0.0) / (xp_du_niveau(r, fin) as f64).max(1.0)
     }
 
     /// Ce que l'écran de choix du personnage affiche.
