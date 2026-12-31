@@ -72,7 +72,7 @@ impl Joueur {
     pub fn payer(&mut self, combien: i64, pourquoi: &str) {
         self.perso.or += combien;
         self.journal.or(pourquoi, combien);
-        if matches!(pourquoi, "ramasse" | "partage" | "vente" | "quete" | "commerce" | "escorte") { self.noter("or", combien) }
+        if matches!(pourquoi, "ramasse" | "partage" | "vente" | "quete" | "commerce" | "escorte" | "marche vente") { self.noter("or", combien) }
         if !pourquoi.starts_with("guilde ") { self.noter("depense", -combien) }   // l'or mis dans le coffre de la guilde n'est pas une dépense
         (self.change, self.a_sauver) = (true, true);
     }

@@ -5,7 +5,6 @@ use commun::{dico, variant::V};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use rayon::prelude::*;
 use serde_json::{Value, json};
-use std::collections::HashMap;
 
 fn sac(l: &[Option<Objet>]) -> String { l.iter().map(|o| o.as_ref().map_or("- ".into(), |o| format!("{}.{}.{}.{:.1} ", o.id, o.q, o.uid, o.autres.get("vie").map_or(0.0, |x| n(x, 0.0))))).collect() }
 fn arrondi(x: f64, pas: f64) -> f64 { (x / pas).round() * pas }
@@ -167,7 +166,7 @@ fn rien_de_perdu_dans_les_convois() {
     let mut ici = r.place("guilde_1").unwrap();
     while m.villes[0].contient(ici.plus(Point::new(400.0, 0.0), 1.0)) { ici.x -= 320.0 }
     let pieces: Vec<&String> = r.section("objets").as_object().unwrap().iter().filter(|(_, d)| crate::objets::est_une_piece(d)).map(|(k, _)| k).collect();
-    let (mut lus, mut base) = (vec![], Base { persos: HashMap::new(), guildes: HashMap::new() });
+    let (mut lus, mut base) = (vec![], Base::default());
     let lien = |numero: u64, lus: &mut Vec<_>| { let (sortie, lu) = tokio::sync::mpsc::channel(4000); lus.push(lu); Lien { numero, sortie, couper: Default::default() } };
     let mut marque = 0;
     for i in 0..JOUEURS {

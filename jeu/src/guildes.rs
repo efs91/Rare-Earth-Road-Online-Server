@@ -1,6 +1,6 @@
 //! Les guildes (rpg_guildes.gd) : création, invitations, niveau, dons de SP, or et coffre partagés. Les chiffres sont dans regles.json (« guilde »).
 //! Une guilde et un personnage qui se passent quelque chose sont toujours sauvegardés ensemble.
-use crate::{catalogue::entier, groupes::refus, joueur::Joueur, monde::Monde, objets::{Refus, coffre_plein, deplacer_dans_une_page, mettre_au_coffre, occupee}, perso::{Cases, Perso}, quetes::est_objet_de_quete, regles::Regles, vue::Id};
+use crate::{catalogue::entier, groupes::refus, joueur::Joueur, monde::Monde, objets::{Refus, coffre_plein, deplacer_dans_une_page, mettre_au_coffre, occupee}, perso::{Cases, Perso}, quetes::est_objet_de_quete, registre::Rangee, regles::Regles, vue::Id};
 use commun::{langue::{brut, m}, liste, variant::V};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -35,9 +35,6 @@ pub struct Guilde {
     /// Sauver : tout de suite, ou à la prochaine sauvegarde automatique.
     #[serde(skip)] a_sauver: Option<bool>,
 }
-
-/// Une guilde pour la base ; None : elle n'existe plus.
-pub struct GuildeGardee { pub id: String, pub donnees: Option<String> }
 
 #[derive(Default)]
 pub struct Guildes { l: IndexMap<String, Guilde>, /** Personnage -> guilde. */ de: HashMap<String, String>, disparues: Vec<String>, prochain: i64 }
@@ -89,9 +86,9 @@ impl Guildes {
     pub fn toutes(&self) -> impl Iterator<Item = &Guilde> { self.l.values() }
 
     /// Celles à écrire maintenant. « tout » : aussi celles qui pouvaient attendre.
-    pub fn a_garder(&mut self, tout: bool) -> Vec<GuildeGardee> {
-        let mut l: Vec<_> = std::mem::take(&mut self.disparues).into_iter().map(|id| GuildeGardee { id, donnees: None }).collect();
-        l.extend(self.l.values_mut().filter(|g| g.a_sauver.is_some_and(|vite| vite || tout)).map(|g| { g.a_sauver = None; GuildeGardee { id: g.id.clone(), donnees: Some(json!(g).to_string()) } }));
+    pub fn a_garder(&mut self, tout: bool) -> Vec<Rangee> {
+        let mut l: Vec<_> = std::mem::take(&mut self.disparues).into_iter().map(|id| Rangee { table: "guildes", id, donnees: None }).collect();
+        l.extend(self.l.values_mut().filter(|g| g.a_sauver.is_some_and(|vite| vite || tout)).map(|g| { g.a_sauver = None; Rangee { table: "guildes", id: g.id.clone(), donnees: Some(json!(g).to_string()) } }));
         l
     }
 

@@ -1,7 +1,7 @@
 //! Un joueur dans le monde : ses ordres, sa marche, ses coups, ce qu'il subit, et ce que son jeu reçoit.
 use crate::{catalogue::{Catalogue, Genre, Metier, Variante}, chemin::{Point, TUILE, case_de}, combat::{Action, Attaque, COUP_MAX, Combattant, Element, Etat, Hasard, Issue, Quoi, Suite, TEMPS_ACTION, Valeurs, effet_du_coup, toucher},
     marche::{Avance, Marche, Marcheur}, monde::{avant, Attelage, Contexte, DT, Lien, Places, Scene, Socle, Sortie, VersJoueur, Ville, Vu, place_en_ville}, monstres::{SEMES, VersMonstre, fins}, objets::{Refus, VraisDes}, commerce::Demande, familiers::Familier, transports::Transport,
-    perso::{Force, Perso, xp_du_niveau}, pnj::PRES_D_UN_PNJ, groupes::{Demandes, refus}, programme::Atelier, quetes::{CHOSES, Cours, Sorte}, registre::Garde, sac::Journal, suivi::Cadeau, regles::{Regles, n, t}, vue::{Effet, Fiche, Id, Ligne, Secteur, dixieme}};
+    perso::{Force, Perso, xp_du_niveau}, pnj::PRES_D_UN_PNJ, groupes::{Demandes, refus}, etals::Visite, programme::Atelier, quetes::{CHOSES, Cours, Sorte}, registre::Garde, sac::Journal, suivi::Cadeau, regles::{Regles, n, t}, vue::{Effet, Fiche, Id, Ligne, Secteur, dixieme}};
 use bytes::Bytes;
 use commun::{carte::Carte, dico, langue::m, lien::message, liste, ticket::maintenant, variant::V};
 use serde_json::Value;
@@ -97,6 +97,9 @@ pub struct Joueur {
     /// Un maître de guilde est là : ce qui est dans la guilde part dans sa fiche, une page du coffre à la fois.
     pub maitre: bool,
     pub page_de_guilde: usize,
+    /// Il regarde le marché : ce qu'il y cherche.
+    pub au_marche: Option<Box<Visite>>,
+    pub marche_a_montrer: bool,
     pub atelier: Atelier,
     /// L'ordre qu'il suit vient de son programme.
     pub du_programme: bool,
@@ -139,7 +142,7 @@ impl Joueur {
             but: But::Rien, marche: Marche::default(), cible: 0, ville: villes.iter().position(|v| v.contient(pos)), gardien: false, page_du_coffre: 0, usure: false, journal: Journal::default(), en_3d: false, geste: liste![], dessin: String::new(), alterne: false,
             attend: vec![], recharges: vec![], potion_a: 0.0, recus: vec![], langue, lien, vus: vec![], fiche: Fiche::default(), change: true, a_sauver: true, urgent: false, cadeaux: vec![], entre: maintenant(), messages: vec![],
             numero_message: 0, dernier: (String::new(), -99.0), cours: vec![], numero_de_chose: 0, suivi_a_refaire: true, groupe: 0, full: false, duel: 0, en_echange: false, demandes: Demandes::default(),
-            guilde: String::new(), guilde_a_montrer: false, attend_une_guilde: false, maitre: false, page_de_guilde: 0, force, perso, atelier: Atelier::default(), du_programme: false, source_programme: false, nouveau_venu: false, programmes_gardes: vec![], bulle: (String::new(), 0.0), injoignables: vec![], coups_de: Coups::default(), derniere_ligne: (String::new(), -99.0),
+            guilde: String::new(), guilde_a_montrer: false, attend_une_guilde: false, maitre: false, page_de_guilde: 0, au_marche: None, marche_a_montrer: false, force, perso, atelier: Atelier::default(), du_programme: false, source_programme: false, nouveau_venu: false, programmes_gardes: vec![], bulle: (String::new(), 0.0), injoignables: vec![], coups_de: Coups::default(), derniere_ligne: (String::new(), -99.0),
         }
     }
 
@@ -190,7 +193,7 @@ impl Joueur {
 
     /// Son jeu a tout perdu : tout lui renvoyer.
     pub fn tout_renvoyer(&mut self) {
-        (self.vus, self.change) = (vec![], true);
+        (self.vus, self.change, self.au_marche) = (vec![], true, None);
         self.fiche.oublier();
     }
 
@@ -380,6 +383,7 @@ impl Joueur {
             let maitre = cx.pnjs.maitre_en_vue(&cx.s.carte, self.moi.pos);
             self.pres_du_receleur = self.perso.transport.is_some() && self.a_cote_d_un(cx, |p| p.receleur, "").is_ok();
             if maitre != self.maitre { (self.maitre, self.guilde_a_montrer) = (maitre, true) }
+            if self.au_marche.is_some() && !cx.pnjs.marche_en_vue(&cx.s.carte, self.moi.pos) { self.quitter_le_marche() }
         }
         self.passage_des_quetes(cx, sortie);
         if cx.pas.is_multiple_of(USURE_VUE) && take(&mut self.usure) { self.change = true }
@@ -838,7 +842,7 @@ impl Joueur {
         self.vus = vus;
         let mut valeurs = self.valeurs_de_la_fiche(d);
         valeurs.extend(liens);
-        self.guilde_a_montrer = false;
+        (self.guilde_a_montrer, self.marche_a_montrer) = (false, false);
         let fiche = self.fiche.changements(valeurs);
         l.push(message("p", [dixieme(temps), self.moi.id.into(), fiche, take(&mut self.messages).into(), regardes]));
         if let Err(mpsc::error::TrySendError::Full(_)) = self.lien.sortie.try_send(l) { self.lien.couper.notify_one() }

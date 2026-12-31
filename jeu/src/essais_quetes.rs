@@ -104,7 +104,7 @@ fn memes_quetes() {
             for (id, v) in std::mem::take(&mut sortie.vers_monstres) { if let VersMonstre::Vise(qui) = v { let m = monstres.modifier(id); if m.cible == 0 { m.cible = qui } } }
             let (mut ici, mut attendu) = (etat(&j, r, &monstres, &sortie, deja), g[4].clone());
             // Une vague part après tout le reste : seul l'ordre des messages change.
-            if x[0] == "passer" { for l in [&mut ici, &mut attendu] { l["dits"].as_array_mut().unwrap().sort_by_key(Value::to_string) } }
+            if x[0] == "passer" || x[0] == "presser" { for l in [&mut ici, &mut attendu] { l["dits"].as_array_mut().unwrap().sort_by_key(Value::to_string) } }
             if let Some(d) = difference(&ici, &attendu) { return Some(format!("{} n° {i} {x} : {d}", k["perso"]["id"])) }
         }
         None

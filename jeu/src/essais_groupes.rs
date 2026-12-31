@@ -1,6 +1,6 @@
 //! Ce qui se fait à plusieurs : les ordres que Godot a joués au hasard entre huit joueurs (godot/verifier_groupes.gd), refaits ici.
 //! Chacun ne reçoit que ce qui change dans sa fiche : on compare ce que son écran sait, pas ce que le serveur sait.
-use crate::{chemin::Point, combat::Element, essais::{bilan, memes_effets, socle, variante}, essais_quetes::{difference, dits, lire}, guildes::{Guilde, GuildeGardee, Guildes, heure}, monde::{Foule, Lien, Monde, Numeros, Ordre, Sortie}, monstres::Monstres, perso::{Objet, Perso}, registre::{Demande, Garde},
+use crate::{chemin::Point, combat::Element, essais::{bilan, memes_effets, socle, variante}, essais_quetes::{difference, dits, lire}, etals::{Cite, Lot}, guildes::{Guilde, Guildes, heure}, monde::{Foule, Lien, Monde, Numeros, Ordre, Sortie}, monstres::Monstres, perso::{Objet, Perso}, registre::{Demande, Garde, Rangee},
     regles::{n, t}, sol::{Sol, Tombe}, vue::Id};
 use commun::{dico, variant::V};
 use rand::{RngExt, SeedableRng, rngs::StdRng};
@@ -134,11 +134,13 @@ fn memes_ordres_a_plusieurs() {
 // ------------------------------------------------------------ rien de perdu, rien de copié
 
 /// Ce que la base a reçu.
-pub struct Base { pub persos: HashMap<String, Perso>, pub guildes: HashMap<String, Guilde> }
+#[derive(Default)]
+pub struct Base { pub persos: HashMap<String, Perso>, pub guildes: HashMap<String, Guilde>, pub lots: HashMap<String, Lot>, pub villes: HashMap<String, Cite> }
+fn ranger<T: serde::de::DeserializeOwned>(l: &mut HashMap<String, T>, x: Rangee) { match x.donnees { Some(d) => { l.insert(x.id, serde_json::from_str(&d).unwrap()); } None => { l.remove(&x.id); } } }
 impl Base {
-    pub fn recevoir(&mut self, l: Vec<Garde>, guildes: Vec<GuildeGardee>) {
+    pub fn recevoir(&mut self, l: Vec<Garde>, rangees: Vec<Rangee>) {
         for g in l { assert!(self.persos.insert(g.perso.id.clone(), g.perso).is_some()) }
-        for g in guildes { match g.donnees { Some(d) => { self.guildes.insert(g.id, serde_json::from_str(&d).unwrap()); } None => { self.guildes.remove(&g.id); } } }
+        for x in rangees { match x.table { "guildes" => ranger(&mut self.guildes, x), "marche" => ranger(&mut self.lots, x), "villes" => ranger(&mut self.villes, x), t => panic!("table {t}") } }
     }
 }
 
@@ -169,7 +171,7 @@ fn rien_de_perdu_entre_joueurs_et_guildes() {
     let mut m = Monde::nouveau(s.clone(), vers, Guildes::nouvelles(vec![], 1)).unwrap();
     let ici = r.place("guilde_1").unwrap();
     let pieces: Vec<&String> = r.section("objets").as_object().unwrap().iter().filter(|(_, d)| crate::objets::est_une_piece(d)).map(|(k, _)| k).collect();
-    let (mut lus, mut base) = (vec![], Base { persos: HashMap::new(), guildes: HashMap::new() });
+    let (mut lus, mut base) = (vec![], Base::default());
     let lien = |numero: u64, lus: &mut Vec<_>| { let (sortie, lu) = tokio::sync::mpsc::channel(4000); lus.push(lu); Lien { numero, sortie, couper: Default::default() } };
     let mut marque = 0;
     for i in 0..JOUEURS {

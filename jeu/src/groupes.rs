@@ -24,7 +24,7 @@ impl Demandes {
 
 pub fn a_plusieurs(c: &V) -> bool {
     let k = c.get("k").texte();
-    matches!(k, "revive" | "ping" | "goods_sell" | "prog_save" | "prog_load" | "prog_del") || ["party_", "duel_", "trade_", "guild_"].iter().any(|p| k.starts_with(p)) || k.starts_with("stock_") && c.get("g").vrai(false)
+    matches!(k, "revive" | "ping" | "goods_sell" | "prog_save" | "prog_load" | "prog_del") || ["party_", "duel_", "trade_", "guild_", "market_"].iter().any(|p| k.starts_with(p)) || k.starts_with("stock_") && c.get("g").vrai(false)
 }
 
 pub fn refus<T>(code: &str) -> Result<T, String> { Err(m(code, &[])) }
@@ -62,6 +62,7 @@ impl Monde {
             "duel_accept" => self.accepter_le_duel(i),
             "duel_refuse" => { let de = std::mem::take(&mut self.joueurs[i].demandes.duel); self.refuser(i, de, "jeu.ne_veut_pas_de_duel", "info") }
             _ if k.starts_with("trade_") => self.echanger(i, k, t, c, sortie),
+            _ if k.starts_with("market_") => self.ordre_du_marche(i, k, c),
             _ => self.ordre_de_guilde(i, k, t, c),
         };
         let temps = self.temps;
@@ -233,6 +234,7 @@ impl Monde {
                 ("guilde_demande", liste![nom(j.demandes.guilde), guilde]), ("guilde_attente", self.attente_de_guilde(j).into())]);
         }
         if j.change || j.guilde_a_montrer { l.push(("guilde", self.vue_de_la_guilde(j))) }
+        if j.marche_a_montrer { l.push(("marche", self.vue_du_marche(j))) }
         l
     }
 }

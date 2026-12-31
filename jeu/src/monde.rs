@@ -2,7 +2,7 @@
 //! Personne ne change un autre directement : chacun prépare ce qu'il envoie, et celui qui le reçoit fait le calcul.
 //! 1. les joueurs, d'après la photo du début du pas ; 2. les monstres : ils reçoivent les coups, puis agissent ;
 //! 3. les joueurs reçoivent coups, soins et expérience ; 4. chaque secteur prépare son message ; 5. chaque joueur reçoit les siens.
-use crate::{bibliotheque::{Bibliotheque, Reponse}, groupes::{Groupe, a_plusieurs}, echanges::Echange, guildes::Guildes, quetes::CHOSES, chemin::{Chemins, Point, TUILE, case_de, centre, secteur_de}, combat::{Attaque, Etat, Etats}, catalogue::{Metier, Variante}, commerce::Demande as Marche, joueur::{Decor, Joueur}, monstres::{Appel, Monstre, Monstres, VersMonstre},
+use crate::{bibliotheque::{Bibliotheque, Reponse}, groupes::{Groupe, a_plusieurs}, echanges::Echange, etals::Etals, guildes::Guildes, quetes::CHOSES, chemin::{Chemins, Point, TUILE, case_de, centre, secteur_de}, combat::{Attaque, Etat, Etats}, catalogue::{Metier, Variante}, commerce::Demande as Marche, joueur::{Decor, Joueur}, monstres::{Appel, Monstre, Monstres, VersMonstre},
     perso::Perso, pnj::Pnjs, registre::{Demande, Garde}, regles::{Regles, n, t}, sol::{Sol, Tombe, est_une_marchandise}, suivi::{Cadeau, EnJeu, Moment}, objets::VraisDes, vue::{Effet, Id, Ligne, Secteur}};
 use anyhow::Result;
 use bytes::Bytes;
@@ -43,7 +43,7 @@ pub enum Ordre {
     ToutRenvoyer(u64),
     Langue(u64, String),
     EnJeu(String, oneshot::Sender<bool>),
-    /// Ce personnage n'existe plus : sa guilde l'oublie.
+    /// Ce personnage n'existe plus : sa guilde et le marché l'oublient.
     Supprime(String),
     /// Réponse du serveur général.
     Programmes(Reponse),
@@ -225,6 +225,7 @@ pub struct Monde {
     /// Quand chaque personnage parti a reçu son dernier coup, et jusqu'à quand il est protégé : se reconnecter n'y change rien.
     attaques: HashMap<String, (f64, f64)>,
     pub(crate) guildes: Guildes,
+    pub etals: Etals,
     pub(crate) bibliotheque: Bibliotheque,
     pub(crate) groupes: HashMap<Id, Groupe>,
     pub(crate) dernier_groupe: Id,
@@ -253,7 +254,7 @@ impl Monde {
         let villes = s.regles.de_la_carte("villes").as_object().into_iter().flatten().map(|(id, v)| Ville {
             id: id.clone(), label: t(&v["label"]).into(), centre: centre((n(&v["x"], 0.0) as i32, n(&v["y"], 0.0) as i32)), rayon: (n(&v["rayon"], 0.0) as f32 + 1.0) * TUILE }).collect();
         let numeros = Numeros::default();
-        Ok(Monde { pnjs: Pnjs::nouveaux(&s.carte, &s.regles, &numeros), monstres: Monstres::nouveaux(&s.carte, &s.regles, &numeros)?, sol: Sol::default(), demande: Marche::default(), attaques: HashMap::new(), registre, villes, guildes, bibliotheque: Bibliotheque::default(), groupes: HashMap::new(), dernier_groupe: 0, echanges: vec![],
+        Ok(Monde { pnjs: Pnjs::nouveaux(&s.carte, &s.regles, &numeros), monstres: Monstres::nouveaux(&s.carte, &s.regles, &numeros)?, sol: Sol::default(), demande: Marche::default(), attaques: HashMap::new(), registre, villes, guildes, etals: Etals::default(), bibliotheque: Bibliotheque::default(), groupes: HashMap::new(), dernier_groupe: 0, echanges: vec![],
             detours: rayon::ThreadPoolBuilder::new().num_threads(2).build()?, joueurs: vec![], secteurs: HashMap::new(), effets: vec![], versions: HashMap::new(), temps: 0.0, pas: 0, numeros, duree: Default::default(), tour: 0.0, cadeaux: HashMap::new(), s })
     }
 
@@ -320,7 +321,7 @@ impl Monde {
                 self.s.joueurs.store(self.joueurs.len() as i64, Ordering::Relaxed);
             },
             Ordre::Commande(lien, c) => if let Some(i) = self.du_lien(lien) { self.joueurs[i].recus.push(c) },
-            Ordre::Supprime(id) => { self.cadeaux.remove(&id); self.supprimer_de_sa_guilde(&id) }
+            Ordre::Supprime(id) => { self.cadeaux.remove(&id); self.etals.oublier(&id); self.supprimer_de_sa_guilde(&id) }
             Ordre::ToutRenvoyer(lien) => if let Some(i) = self.du_lien(lien) { self.joueurs[i].tout_renvoyer() },
             Ordre::Langue(lien, lg) => if let Some(i) = self.du_lien(lien) { self.joueurs[i].langue = lg },
             Ordre::EnJeu(id, a) => { let _ = a.send(self.joueurs.iter().any(|j| j.perso.id == id)); }
@@ -423,11 +424,12 @@ impl Monde {
         }
     }
 
-    /// Personnages et guildes partent ensemble : un objet passé de l'un à l'autre ne peut ni se perdre ni se doubler. « tout » : aussi les guildes qui pouvaient attendre.
+    /// Personnages, guildes et marché partent ensemble : un objet passé de l'un à l'autre ne peut ni se perdre ni se doubler. « tout » : aussi les guildes qui pouvaient attendre.
     fn garder(&mut self, l: Vec<Garde>, tout: bool) {
         for g in &l { self.versions.insert(g.perso.id.clone(), g.perso.version); }
-        let guildes = self.guildes.a_garder(tout);
-        if !(l.is_empty() && guildes.is_empty()) && self.registre.send(Demande::Sauver(l, guildes)).is_err() { warn!("La sauvegarde ne répond plus") }
+        let mut rangees = self.guildes.a_garder(tout);
+        rangees.extend(self.etals.a_garder());
+        if !(l.is_empty() && rangees.is_empty()) && self.registre.send(Demande::Sauver(l, rangees)).is_err() { warn!("La sauvegarde ne répond plus") }
     }
 
     pub fn entrer(&mut self, mut p: Box<Perso>, langue: String, lien: Lien) {
@@ -442,6 +444,8 @@ impl Monde {
         j.atteler(&s.regles, &self.numeros);
         j.bonjour(s);
         j.ecrire(&m("jeu.bienvenue", &[&j.perso.nom]), "ok", self.temps);
+        let or = self.etals.or_de(&j.perso.id);
+        if or > 0 { j.ecrire(&m("jeu.marche_or_attend", &[&or.to_string()]), "ok", self.temps) }
         j.nouveau_venu = true;
         self.joueurs.push(j);
         self.demander_ses_programmes(self.joueurs.len() - 1);
@@ -459,7 +463,7 @@ impl Monde {
         let mut avant = Sortie::default();
         if self.joueurs.iter().any(|j| j.recus.iter().any(a_plusieurs)) { let foule = photo(&self.joueurs); self.ordres_a_plusieurs(&foule, &mut avant) }
         if self.pas.is_multiple_of(5) { self.surveiller_les_echanges() }
-        if self.pas.is_multiple_of(MENAGE) { self.donner_les_cadeaux(&mut avant) }
+        if self.pas.is_multiple_of(MENAGE) { self.donner_les_cadeaux(&mut avant); self.rafraichir_le_marche() }
         let foule = photo(&self.joueurs);
         macro_rules! contexte { () => { Contexte { s: &s, detours: &self.detours, villes: &self.villes, foule: &foule, groupes: &self.groupes, numeros: &self.numeros, temps, pas: self.pas } } }
 

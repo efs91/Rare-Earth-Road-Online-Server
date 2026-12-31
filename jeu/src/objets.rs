@@ -167,13 +167,16 @@ impl Objet {
         self.bs = Some(bs);
     }
 
-    /// Un quart de son prix, plus avec un sceau, un +N et des options.
+    /// Une part de son prix (un quart), ou son montant à lui, puis plus avec un sceau, un +N et des options. Les réglages de l'appli
+    /// d'équilibrage ne sont dans les règles que s'ils ont changé. Pareil dans le jeu : rpg_world.gd, sell_price.
     pub fn prix_de_vente(&self, r: &Regles) -> i64 {
-        let prix = n(&r.objet(&self.id)["prix"], 0.0);
+        let (d, sceau) = (r.objet(&self.id), r.rarete(self.rar));
+        let prix = n(&d["prix"], 0.0);
         if prix <= 0.0 { return 0 }
         let options = self.opt.as_ref().map_or(0, |o| o.len()) as f64;
-        let p = prix * 0.25 * (1.0 + n(&r.rarete(self.rar)["bonus"], 0.0) * 2.0);
-        ((p * (1.0 + 0.2 * self.plus as f64 + 0.25 * options)) as i64).max(1)
+        let p = d["reprise"].as_f64().unwrap_or_else(|| prix * r.nombre("reprise", "part", 0.25));
+        let p = p * (1.0 + sceau["reprise"].as_f64().unwrap_or_else(|| n(&sceau["bonus"], 0.0) * 2.0));
+        ((p * (1.0 + r.nombre("reprise", "plus", 0.2) * self.plus as f64 + r.nombre("reprise", "option", 0.25) * options)) as i64).max(1)
     }
 
     /// Verse ce qui tient dans une autre pile du même objet.

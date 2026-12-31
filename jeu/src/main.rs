@@ -16,12 +16,15 @@ mod essais_quetes;
 #[cfg(test)]
 mod essais_groupes;
 #[cfg(test)]
+mod essais_marche;
+#[cfg(test)]
 mod essais_convois;
 #[cfg(test)]
 mod essais_briques;
 mod echanges;
 mod familiers;
 mod groupes;
+mod etals;
 mod guildes;
 mod import;
 mod joueur;
@@ -73,6 +76,7 @@ async fn main() -> Result<()> {
     let general = General { adresse: env::var("GENERAL").unwrap_or("general:9080".into()), serveur: lire("SERVEUR")?, cle: lire("CLE")? };
     let mut w = Monde::nouveau(socle.clone(), registre.clone(), registre::guildes(&base).await?)?;
     w.cadeaux = suivi::en_attente(&base).await?;
+    w.etals = registre::etals(&base, &socle.regles).await?;
     w.bibliotheque = Bibliotheque::nouvelle(Some(bibliotheque::ouvrir(general, vers_monde.clone())));
     let (vivant, monde_fini) = tokio::sync::oneshot::channel::<()>();
     let fil = thread::Builder::new().name("monde".into()).spawn(move || { let _vivant = vivant; w.tourner(ordres) })?;

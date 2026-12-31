@@ -8,6 +8,7 @@ Le plan complet est dans `Rare-Earth-Road-Online/docs/serveur_rust/plan_complet.
 - Lot 2 : on chasse. Monstres, coups, compétences, effets, potions et pilules, XP, SP, niveaux, mort, retour en ville et réanimation.
 - Lot 3 : les objets. Butin au sol, sac, équipement, usure, marchands, forgeron, alchimie et coffre.
 - Lot 4 : les quêtes, les groupes (XP et butin partagés), les duels, les échanges et les guildes avec leur coffre et leur or.
+- Le marché des joueurs (31/12/2026, `etals.rs`) : un seul marché, commun aux 7 villes. Déposer un objet coûte une taxe, gardée dans la caisse de la ville où l'on se trouve ; l'or d'une vente attend au stand. Les objets en vente et les caisses sont dans la base (`marche`, `villes`). Chaque ville a déjà la place d'une guilde et de sa taxe, mais rien ne permet encore d'en prendre une.
 - Lot 5 : les voyages, les parchemins de retour, les chevaux, les métiers avec leurs convois, et les familiers avec leur sac.
 - Lot 6 : les briques. Programmes, boutons, pas à pas, bilan de session et programmes gardés.
 
@@ -27,7 +28,7 @@ L'ancien serveur reste sur l'ancien VPS (`combat-robot.efs91.fr`, `rero.efs91.fr
 |---|---|---|
 | `rare-earth-road.fr` | Le site | `/srv/rero/web/site` |
 | `jeu.rare-earth-road.fr` | Le serveur : `/general` et `/jeu` | `/srv/rero` |
-| `rare-earth-road.fr/download` | RERO à télécharger et ses mises à jour, envoyés par l'onglet Build de Godot | `/srv/rero/web/download` |
+| `rare-earth-road.fr/download` | RERO à télécharger et ses mises à jour, envoyés par l'appli d'équilibrage ou l'onglet Build de Godot | `/srv/rero/web/download` |
 | `2d.rare-earth-road.fr` | RERO 2D, qui va directement sur le nouveau serveur | `/srv/rero/web/2d` |
 | `telemetry.rare-earth-road.fr` | Le suivi des joueurs, avec son mot de passe | `/srv/suivi` |
 | (pas visible d'Internet) | Le relais d'e-mails Microsoft | `/srv/smtp-relais` |

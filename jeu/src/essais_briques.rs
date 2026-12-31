@@ -191,12 +191,14 @@ fn un_programme_chasse_tout_seul() {
     m.obeir(crate::monde::Ordre::Commande(0, dico! { "k" => "equip", "i" => 0, "slot" => "arme" }));
     let (mut releve, mut pas) = (false, 0);
     let pretes = |m: &Monde| m.joueurs[0].quetes_pretes(&m.s.regles).count();
+    // Sans oublier son trajet, il le reprendrait tout droit, à travers les rochers, et resterait dedans.
+    let revenir = |m: &mut Monde| { let j = &mut m.joueurs[0]; j.moi.pos = ici; j.vouloir(crate::joueur::But::Rien) };
     while pretes(&m) < 4 || !releve {
         pas += 1;
         assert!(pas < 8_000, "{} quêtes prêtes, ami relevé : {releve}, {}", pretes(&m), json!(m.joueurs[0].perso.quetes));
-        if m.joueurs[0].moi.mort { m.obeir(crate::monde::Ordre::Commande(0, dico! { "k" => "respawn" })); m.joueurs[0].moi.pos = ici }
+        if m.joueurs[0].moi.mort { m.obeir(crate::monde::Ordre::Commande(0, dico! { "k" => "respawn" })); revenir(&mut m) }
         // Il chasse toujours au même endroit, sinon les monstres du coin finissent par manquer.
-        if m.joueurs[0].moi.pos.loin(ici) > 2500.0 { m.joueurs[0].moi.pos = ici }
+        if m.joueurs[0].moi.pos.loin(ici) > 2500.0 { revenir(&mut m) }
         if pas % 200 == 0 { let j = &mut m.joueurs[0]; j.moi.vie = j.moi.vie.min(j.moi.vie_max * 0.3) }
         m.avancer();
         releve |= !m.joueurs[1].moi.mort;
