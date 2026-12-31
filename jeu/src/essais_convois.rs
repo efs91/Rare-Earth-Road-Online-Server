@@ -51,7 +51,7 @@ fn rejouer(v: &Value) -> Result<usize, String> {
         m.temps = n(&x["temps"], 0.0);
         placer(&mut m, x);
         let i = ou(&m, qui);
-        let depart: Vec<Point> = m.joueurs.iter().map(|j| j.moi.pos).collect();
+        let en_route: Vec<(bool, Point)> = m.joueurs.iter().map(|j| (j.retour > 0.0 || j.depart > 0.0, j.moi.pos)).collect();
         if let Some(or) = o.get("_or") { m.joueurs[i].perso.or = n(or, 0.0) as i64 }
         let mut sortie = Sortie::default();
         match k {
@@ -119,10 +119,14 @@ fn rejouer(v: &Value) -> Result<usize, String> {
         a.sort();
         b.sort();
         if a != b { return Err(format!("n° {rang} {o} : par terre {a:?} au lieu de {b:?}")) }
-        let a: Vec<&String> = sortie.naissances.iter().map(|x| r.c.especes.get_index(x.espece).unwrap().0).collect();
-        if a.iter().map(|x| x.as_str()).ne(x["bandits"].as_array().unwrap().iter().map(t)) { return Err(format!("n° {rang} {o} : bandits {a:?} au lieu de {}", x["bandits"])) }
+        // Leur place est tirée au hasard ; un bandit qui n'en trouve aucune ne vient pas. Leur nombre voulu est dans ce que dit le joueur.
+        let mut a: Vec<&str> = sortie.naissances.iter().map(|x| r.c.especes.get_index(x.espece).unwrap().0.as_str()).collect();
+        let mut b: Vec<&str> = x["bandits"].as_array().unwrap().iter().map(t).collect();
+        a.dedup();
+        b.dedup();
+        if a != b { return Err(format!("n° {rang} {o} : bandits {a:?} au lieu de {}", x["bandits"])) }
         // Celui qu'on attaquait n'est plus là : Godot l'oublie tout de suite, ici c'est au pas suivant.
-        let parti = |j: &Joueur| k == "_attendre" && j.moi.pos.loin(depart[ou(&m, j.perso.id[1..].parse().unwrap())]) > 200.0;
+        let parti = |j: &Joueur| { let (route, avant) = en_route[ou(&m, j.perso.id[1..].parse().unwrap())]; k == "_attendre" && route && j.moi.pos.loin(avant) > 0.0 };
         let debout: Vec<_> = m.joueurs.iter().filter(|j| !parti(j)).flat_map(|j| [(!j.moi.mort).then_some(j.moi.id), j.transport.as_ref().map(|t| t.moi.id)]).flatten().collect();
         for j in &mut m.joueurs { if let But::Attaquer(id) = j.but && !debout.contains(&id) { j.but = But::Rien } }
         for q in 0..persos.len() {

@@ -310,8 +310,10 @@ func _a_part(e: RpgWorld.Ent, lui: RpgWorld.Ent, o: Dictionary) -> Dictionary:
 				w.ents[e.cart].hp = w.ents[e.cart].hp_max * x
 			out["part"] = x
 		"_depart":
+			var prot: float = w._prot.get(e.cid, 0.0)
 			w.leave(e.cid)
 			w.join(c)
+			w._prot[e.cid] = prot   # sur le serveur Rust, revenir tout de suite ne fait pas perdre sa protection
 			w.pc(e.cid).pos = e.pos
 			w.pc(e.cid).hp = e.hp
 			w.pc(e.cid).dead = e.dead

@@ -10,7 +10,7 @@ class Essai extends "res://scripts/rpg/monde_routes.gd":
 
 
 const ORDRES := ["inv_move", "inv_move", "inv_move", "inv_split", "inv_split", "equip", "equip", "equip", "unequip", "unequip", "use", "throw", "buy", "buy", "buy", "sell", "sell", "repair", "enhance", "enhance", "enhance", "enhance",
-	"imbue", "imbue", "imbue", "break", "stock_put", "stock_put", "stock_put", "stock_take", "stock_take", "stock_move", "stock_vers", "stock_page", "_ramasser", "_ramasser", "_user"]
+	"imbue", "imbue", "imbue", "_lire", "_lire", "_lire", "corps", "vue_3d", "break", "stock_put", "stock_put", "stock_put", "stock_take", "stock_take", "stock_move", "stock_vers", "stock_page", "_ramasser", "_ramasser", "_user"]
 
 var w: Essai
 var h := RandomNumberGenerator.new()
@@ -108,6 +108,35 @@ func _objet(c: Dictionary) -> Dictionary:
 	return it
 
 
+const A_LA_MAIN := ["parchemin_competence", "parchemin_force", "parchemin_intelligence", "parchemin_apparence", "parchemin_apparence_offert"]
+
+
+## Des parchemins à lire à la main, des compétences à oublier, et une barre à lui ou celle de départ, l'ancienne ou la nouvelle.
+func _a_refaire(c: Dictionary) -> void:
+	c.merge({"sp": h.randi_range(0, 500), "points": h.randi_range(0, 60), "xp": h.randi_range(0, 1)}, true)
+	if h.randf() < 0.1:
+		c["niveau"] = 1
+	if h.randf() < 0.2:
+		c["str"] = 10
+	if h.randf() < 0.5:
+		c["corps"] = {"macros": {"age": 0.5}, "reglages": {}, "visage": 0.0}
+	if h.randf() < 0.5:
+		c.erase("barre_v")
+	var toutes := RpgData.section("competences").keys()
+	for i in h.randi_range(0, 12):
+		var sid: String = toutes[h.randi_range(0, toutes.size() - 1)]
+		c["competences"][sid] = h.randi_range(1, int(RpgData.skill(sid).get("rangs", 1)))
+	if h.randf() < 0.5 and not c["competences"].is_empty():
+		var l := []
+		for i in RpgWorld.HOTBAR_SIZE:
+			l.append([{}, {"t": "item", "id": "potion_vie_1"}, {"t": "skill", "id": c["competences"].keys()[h.randi_range(0, c["competences"].size() - 1)]}][h.randi_range(0, 2)])
+		c["barre"] = l
+	for id: String in A_LA_MAIN:
+		if h.randf() < 0.7:
+			c["inv"][h.randi_range(0, RpgWorld.bag_places() - 1)] = {"id": id, "q": h.randi_range(1, RpgData.stack_max(id)), "plus": 0, "rar": 0, "uid": int(c["uid"])}
+			c["uid"] = int(c["uid"]) + 1
+
+
 ## Un personnage avec un sac, un équipement et un coffre au hasard ; parfois tout est plein.
 func _perso() -> RpgWorld.Ent:
 	numero += 1
@@ -117,6 +146,7 @@ func _perso() -> RpgWorld.Ent:
 	var plein := h.randf() < 0.25
 	for i in RpgWorld.bag_places():
 		c["inv"][i] = _objet(c) if plein or h.randf() < 0.6 else null
+	_a_refaire(c)
 	for k in RpgWorld.POCHE.size():
 		c["inv"][RpgWorld.bag_places() + k] = {"id": RpgWorld.POCHE[k], "q": h.randi_range(1, 60), "plus": 0, "rar": 0, "uid": 5000 + k} if h.randf() < 0.8 else null
 	for p in 3:
@@ -174,6 +204,12 @@ func _un_ordre(e: RpgWorld.Ent, k: String) -> Dictionary:
 			if k == "use" and i >= 0 and i < inv.size() and inv[i] != null and RpgData.item(str(inv[i]["id"])).get("type", "") in ["parchemin", "monture", "transport", "familier"]:
 				i = -1   # les voyages, les montures et les familiers viendront plus tard
 			return {"i": i, "slot": places[h.randi_range(0, places.size() - 1)] if h.randf() < 0.4 else ""}
+		"_lire":
+			var l := range(inv.size()).filter(func(i: int) -> bool: return inv[i] != null and str(inv[i]["id"]) in A_LA_MAIN)
+			var sus: Array = c["competences"].keys() if h.randf() < 0.9 else RpgData.section("competences").keys()
+			return {"i": -1 if l.is_empty() else l[h.randi_range(0, l.size() - 1)], "s": "" if sus.is_empty() or h.randf() < 0.1 else sus[h.randi_range(0, sus.size() - 1)]}
+		"corps":
+			return {"corps": {"macros": {"age": h.randf()}, "reglages": {}, "visage": h.randf()} if h.randf() < 0.9 else 3}
 		"unequip":
 			var places: Array = RpgData.rules()["emplacements"]
 			return {"slot": places[h.randi_range(0, places.size() - 1)], "to": -1 if h.randf() < 0.5 else _case(inv, equipables if h.randf() < 0.6 else [])}
@@ -234,7 +270,7 @@ func _ordres() -> Array:
 			var pnj: RpgWorld.Ent = w.ents[w.npc_ids[ou[h.randi_range(0, ou.size() - 1)]]]
 			e.pos = pnj.pos + Vector2(h.randf_range(-20, 20), h.randf_range(-20, 20)) if h.randf() < 0.96 else pnj.pos + Vector2(400, 0)
 			var o := _un_ordre(e, k)
-			o["k"] = k
+			o["k"] = "use" if k == "_lire" else k
 			w.fx = []
 			w.logs[e.cid] = []
 			var graine := i * 1000 + n + 1
@@ -255,7 +291,8 @@ func _ordres() -> Array:
 				_:
 					w.command(e.cid, o)
 			cas["ordres"].append([note, graine, e.pos.x, e.pos.y, w.logs[e.cid].map(func(x: Array) -> Array: return [x[1], x[2]]),
-				w.fx.map(func(f: Dictionary) -> Array: return [f["txt"], f["k"], f["x"], f["y"], ""]), _par_terre(), _signe(c), [c["or"], c["uid"], e.hp_max, e.st["phys"], e.st["def_phys"], w.arme_cassee(e), w.repair_cost(e.cid)]])
+				w.fx.map(func(f: Dictionary) -> Array: return [f["txt"], f["k"], f["x"], f["y"], ""]), _par_terre(), _signe(c), [c["or"], c["uid"], e.hp_max, e.st["phys"], e.st["def_phys"], w.arme_cassee(e), w.repair_cost(e.cid)],
+				[c["sp"], c["points"], c["str"], c["int"], c["competences"].duplicate(), RpgWorld.hotbar_of(c).duplicate(true), c.get("corps", {}).duplicate(true)]])
 		cas["apres"] = c.duplicate(true)
 		tous.append(cas)
 		w.leave(e.cid)

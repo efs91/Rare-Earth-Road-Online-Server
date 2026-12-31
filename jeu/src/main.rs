@@ -32,6 +32,7 @@ mod marche;
 mod monde;
 mod monstres;
 mod objets;
+mod parchemins;
 mod perso;
 mod pnj;
 mod portes;

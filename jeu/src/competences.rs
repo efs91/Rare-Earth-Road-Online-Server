@@ -13,7 +13,7 @@ const VOL_PLUIE: f64 = 0.65;
 impl Competence {
     /// Il lui faut un monstre pour cible.
     pub fn vise(&self) -> bool { match self.genre { Genre::Buff | Genre::Passif | Genre::Soin => false, Genre::Zone => self.portee > 0.0, _ => true } }
-    fn prix(&self, rang: i64) -> i64 { (self.sp * (1.0 + 0.5 * (rang - 1) as f64)).round() as i64 }
+    pub fn prix(&self, rang: i64) -> i64 { (self.sp * (1.0 + 0.5 * (rang - 1) as f64)).round() as i64 }
     fn cout(&self, rang: i64) -> f64 { self.mana * (1.0 + 0.12 * (rang - 1).max(0) as f64) }
     /// Sa propre liste (vitesse), sinon un peu plus à chaque rang.
     fn bonus(&self, c: &Catalogue, rang: i64) -> f64 {

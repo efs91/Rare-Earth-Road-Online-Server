@@ -138,7 +138,7 @@ impl Perso {
             stock_pages: None, fam_sac: None, transport: None, achats: None, quetes: IndexMap::new(), pos: vec![], ville_retour: t(&r.section("monde")["ville_depart"]).into(), vie: -1.0, mana: -1.0,
             autres: Map::new(),
         };
-        p.autres.extend([("apparence".to_owned(), json!({})), ("programmes".into(), json!({})), ("stats".into(), json!({"monstres": 0, "morts": 0})), ("briques".into(), json!(false))]);
+        p.autres.extend([("apparence".to_owned(), json!({})), ("programmes".into(), json!({})), ("stats".into(), json!({"monstres": 0, "morts": 0})), ("briques".into(), json!(false)), ("barre_v".into(), json!(2))]);
         for (i, (id, q)) in [("epee_1", 1), ("potion_vie_1", 5)].into_iter().enumerate() {
             p.inv[i] = Some(Objet::neuf(r, id, q, p.uid));
             p.uid += 1;
@@ -288,10 +288,12 @@ impl Perso {
         V::Liste(l)
     }
 
-    /// Barre de raccourcis : la sienne, ou celle de départ (potions, parchemin, compétences).
+    /// Barre de raccourcis : la sienne, ou celle de départ (potions, compétences). Un personnage d'avant le 31/12/2026 (sans « barre_v »)
+    /// garde la case du parchemin de retour, qu'on lui donnait au départ.
     pub fn barre(&self, r: &Regles) -> V {
         if let Some(Value::Array(b)) = self.autres.get("barre") && b.len() == BARRE { return V::from(&Value::Array(b.clone())) }
-        let mut l: Vec<V> = ["potion_vie_1", "potion_mana_1", "parchemin_retour"].iter().map(|id| dico! { "t" => "item", "id" => *id }).collect();
+        let ancien = self.autres.get("barre_v").is_none_or(|v| n(v, 1.0) < 2.0);
+        let mut l: Vec<V> = ["potion_vie_1", "potion_mana_1", "parchemin_retour"][..if ancien { 3 } else { 2 }].iter().map(|id| dico! { "t" => "item", "id" => *id }).collect();
         for (id, d) in r.section("competences").as_object().into_iter().flatten() {
             if self.competences.contains_key(id) && d["type"] != "passif" && l.len() < 9 { l.push(dico! { "t" => "skill", "id" => id }) }
         }

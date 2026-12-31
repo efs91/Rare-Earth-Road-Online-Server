@@ -39,7 +39,7 @@ pub struct Joueur {
     pub alerte: u8,
     pub pres_du_receleur: bool,
     /// Numéro de sa morphologie 3D.
-    morpho: i64,
+    pub morpho: i64,
     pub but: But,
     pub marche: Marche,
     /// Le dernier monstre visé.
@@ -238,7 +238,7 @@ impl Joueur {
         self.atelier.temps = cx.temps;
         let k = c.get("k").texte();
         match k {   // toujours possibles, même K.O.
-            "vue_3d" => return self.en_3d = true,
+            "vue_3d" => return self.arriver_en_3d(&cx.s.regles, cx.temps),
             "prog_set" => {
                 self.garder_ce_programme(cx.s.regles.briques.nettoyer(&c.get("prog").json(), &cx.s.regles.textes));
                 if self.atelier.ctx.is_some() { self.charger_le_programme(cx) }
@@ -246,7 +246,7 @@ impl Joueur {
             }
             "prog_run" => return self.marche_ou_arret(cx, c.get("on").vrai(true)),
             "debug" => return self.deboguer(c.get("op").texte()),
-            _ if self.moi.mort && k != "respawn" => return,
+            _ if self.moi.mort && !matches!(k, "respawn" | "corps") => return,
             // Il prend la main : son programme attend la fin de cette action.
             "move" | "attack" | "pickup" | "talk" | "skill" | "cart_ride" => if let Some(p) = &mut self.atelier.ctx { p.pause = true },
             _ => {}
@@ -299,17 +299,13 @@ impl Joueur {
                 (*stat, p.points) = (*stat + nombre, p.points - nombre);
                 self.recalculer(r);
             }
-            "use" => return self.utiliser(cx, c.get("i").ent().unwrap_or(-1), sortie),
+            "use" => return self.utiliser(cx, c.get("i").ent().unwrap_or(-1), c.get("s").texte(), sortie),
             "quest_accept" => return self.accepter_une_quete(cx, c.get("q").texte()),
             "quest_done" => return self.valider_une_quete(cx, c.get("q").texte(), sortie),
             "quest_drop" => self.abandonner_une_quete(cx, c.get("q").texte(), sortie),
             "quest_choix" => return self.choisir(cx, c.get("q").texte(), c.get("c"), sortie),
             "hotbar" => if self.perso.changer_la_barre(c.get("b")) { (self.change, self.a_sauver) = (true, true) },
-            "corps" => if matches!(c.get("corps"), V::Dico(_)) {
-                self.perso.changer_le_corps(c.get("corps"));
-                self.morpho = self.perso.numero_du_corps();
-                self.a_sauver = true;
-            },
+            "corps" => return self.choisir_son_corps(r, c.get("corps"), temps),
             _ => match self.manier(cx, c, &mut VraisDes, sortie).or_else(|| self.commercer(cx, c, sortie)) { None => self.pas_encore(temps), Some(fait) => return fait },
         }
         Ok(())
@@ -320,7 +316,7 @@ impl Joueur {
         self.dire(t, "warn", temps)
     }
 
-    fn utiliser(&mut self, cx: &Scene, i: i64, sortie: &mut Sortie) -> Refus {
+    fn utiliser(&mut self, cx: &Scene, i: i64, choix: &str, sortie: &mut Sortie) -> Refus {
         let (r, temps, case) = (&cx.s.regles, cx.temps, i);
         let i = self.perso.case_ou_refus(i)?;
         let d = r.objet(self.perso.inv[i].as_ref().map_or("", |o| &o.id));
@@ -358,6 +354,7 @@ impl Joueur {
             }
             "arme" | "armure" | "bijou" => { self.perso.equiper(r, case, "")?; self.recalculer(r) }
             "parchemin" if d["effet"] == "resurrection" => return Err(m("jeu.ce_parchemin_sert_a_ressusciter", &[])),
+            "parchemin" if d["a_la_main"] == true => self.lire_a_la_main(cx, i, t(&d["effet"]), choix)?,
             "parchemin" => self.lire_un_parchemin(cx, t(&d["effet"]))?,
             "monture" => self.monter(cx, t(&d["monture"]))?,
             "transport" => self.sortir_un_transport(cx, i)?,

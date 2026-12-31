@@ -22,6 +22,13 @@ jeu.{$DOMAINE} {
 	handle /jeu {
 		reverse_proxy 127.0.0.1:9181
 	}
+	# « Jeu en maintenance » : l'appli d'équilibrage y écrit quand la mise à jour sera finie. Les jeux le lisent, même depuis une autre adresse.
+	handle /maintenance.json {
+		root * /srv/web
+		header Cache-Control no-cache
+		header Access-Control-Allow-Origin *
+		file_server
+	}
 	handle {
 		respond 404
 	}

@@ -18,6 +18,7 @@ echo "1/5 Réglages"
 docker network inspect mail-relay >/dev/null 2>&1 || { echo "Le réseau Docker « mail-relay » manque : installer d'abord le relais d'e-mails dans /srv/smtp-relais."; exit 1; }
 bash docker/creer-env.sh vps
 mkdir -p sauvegardes web/site web/2d web/download
+[ -e web/maintenance.json ] || { echo '{"jeux": {}}' > web/maintenance.json; chmod 644 web/maintenance.json; }   # écrit par l'appli d'équilibrage
 adresse="https://jeu.$(grep '^DOMAINE=' .env | cut -d= -f2-)/general"
 
 echo "2/5 Programmes"

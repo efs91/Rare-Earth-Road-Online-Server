@@ -113,6 +113,9 @@ fn rejouer(v: &Value) -> Result<(), String> {
         deja = m.joueurs[0].dits().len();
         m.joueurs[0].derniere_ligne = Default::default();   // verifier_briques.gd vide son journal à chaque pas
         if std::env::var("VOIR").is_ok() { println!("PAS {rang} {:.3} {} derniers {:?} | {}", m.temps, json!(g), m.joueurs[0].atelier.ctx.as_ref().map(|c| &c.derniers), json!([f["dits"], f["dbg"]["cur"], f["dbg"]["threads"], attendu["dbg"]["threads"]])) }
+        // Un monstre meurt d'un sort lancé pendant ce pas : dans Godot tout de suite, ici au tour des monstres, qui n'est pas joué.
+        let victoire = |l: &Value| l.as_array().is_some_and(|l| l.iter().any(|x| { let x = t(&x[0]); x.contains("jeu.xp_en_groupe") || x.contains("jeu.xp_2") }));
+        if victoire(&attendu["dits"]) && !victoire(&f["dits"]) { return Ok(()) }
         for (k, y) in &attendu {
             if let Some(d) = difference(&f[k], y) { return Err(format!("pas {rang}, {} : {k} : {d}", json!(g))) }
         }

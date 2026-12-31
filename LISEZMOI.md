@@ -9,6 +9,7 @@ Le plan complet est dans `Rare-Earth-Road-Online/docs/serveur_rust/plan_complet.
 - Lot 3 : les objets. Butin au sol, sac, équipement, usure, marchands, forgeron, alchimie et coffre.
 - Lot 4 : les quêtes, les groupes (XP et butin partagés), les duels, les échanges et les guildes avec leur coffre et leur or.
 - Le marché des joueurs (31/12/2026, `etals.rs`) : un seul marché, commun aux 7 villes. Déposer un objet coûte une taxe, gardée dans la caisse de la ville où l'on se trouve ; l'or d'une vente attend au stand. Les objets en vente et les caisses sont dans la base (`marche`, `villes`). Chaque ville a déjà la place d'une guilde et de sa taxe, mais rien ne permet encore d'en prendre une.
+- Les parchemins qui refont le personnage (31/12/2026, `parchemins.rs`) : changer de corps (version 3D, un parchemin offert à un personnage né en 2D), remettre une compétence, la STR ou l'INT à zéro. Ils se lisent à la main, jamais par un programme.
 - Lot 5 : les voyages, les parchemins de retour, les chevaux, les métiers avec leurs convois, et les familiers avec leur sac.
 - Lot 6 : les briques. Programmes, boutons, pas à pas, bilan de session et programmes gardés.
 
@@ -49,6 +50,8 @@ L'ancien serveur reste sur l'ancien VPS (`combat-robot.efs91.fr`, `rero.efs91.fr
 **Comment il est protégé :** connexion par clé ou par mot de passe long (5 erreurs : adresse bloquée une heure ou plus, par fail2ban), pare-feu ouvert pour SSH et le web seulement, mises à jour de sécurité automatiques. S'il doit redémarrer pour ça, c'est à 5 h ; le jeu sauvegarde d'abord et revient tout seul, en moins d'une minute.
 
 **Le HTTPS** est géré par Caddy (`docker/Caddyfile`), sans rien à renouveler.
+
+**« Jeu en maintenance »** : pendant une mise en ligne, l'appli d'équilibrage écrit `/srv/rero/web/maintenance.json` (`{"jeux": {"rero": heure de fin, "2d": …, "rc": …}}`). Les jeux le lisent sur `https://jeu.<domaine>/maintenance.json` quand ils ne peuvent plus entrer. `{"jeux": {}}` : rien en cours.
 
 **Tout réinstaller sur un VPS Ubuntu neuf :** installer `docker.io` et `docker-compose-v2`, poser le relais dans `/srv/smtp-relais` (son `.env`, puis `docker compose create`), lancer `mettre-en-ligne.bat`, puis remettre une copie de secours. Un dossier `data` de l'ancien serveur posé dans `/srv/rero/reprise/data` est repris la première fois.
 

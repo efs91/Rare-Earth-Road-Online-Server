@@ -52,6 +52,16 @@ fn memes_pnj_a_cote() {
     bilan("Places près des PNJ", l.len(), faux);
 }
 
+/// Pareil, à un nombre écrit 3 ou 3.0 près.
+fn meme_valeur(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => (x.as_f64().unwrap() - y.as_f64().unwrap()).abs() < 1e-9,
+        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(x, y)| meme_valeur(x, y)),
+        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, x)| y.get(k).is_some_and(|y| meme_valeur(x, y))),
+        _ => a == b,
+    }
+}
+
 /// Où est chaque objet (_signe de verifier_objets.gd).
 fn signe(p: &Perso) -> String {
     let (mut s, vide) = (String::new(), vec![vec![], vec![]]);
@@ -99,7 +109,7 @@ fn memes_ordres_sur_les_objets() {
                 genre => {
                     let scene = Scene { cx: Contexte { s: &s, detours: &detours, villes: &[], foule: &foule, groupes: crate::monde::sans_groupes(), numeros: &Numeros::default(), temps: TEMPS, pas: 1 }, monstres: &monstres, sol: &sol, pnjs: &pnjs };
                     let ordre = V::from(o);
-                    if genre == "use" { j.obeir(&scene, &ordre, &mut sortie) }
+                    if matches!(genre, "use" | "corps" | "vue_3d") { j.obeir(&scene, &ordre, &mut sortie) }
                     else if let Err(e) = j.manier(&scene, &ordre, &mut des, &mut sortie).expect("ordre inconnu") { j.dire(&e, "warn", TEMPS) }
                 }
             }
@@ -113,6 +123,8 @@ fn memes_ordres_sur_les_objets() {
                 .and(if dits == x[4] { Ok(()) } else { Err(format!("{dits} au lieu de {}", x[4])) })
                 .and(if signe(p) == x[7] { Ok(()) } else { Err("les objets ne sont pas aux mêmes places".into()) })
                 .and(if force.iter().enumerate().all(|(i, a)| pres(*a, &x[8][i], 1e-9)) && casse == x[8][5] && p.prix_reparation(r) as f64 == n(&x[8][6], -1.0) { Ok(()) } else { Err(format!("{force:?} {casse} au lieu de {}", x[8])) });
+            let refait = json!([p.sp, p.points, p.force, p.intelligence, p.competences, p.barre(r).json(), p.corps().cloned().unwrap_or_default()]);
+            let tout = tout.and(if meme_valeur(&refait, &x[9]) { Ok(()) } else { Err(format!("{refait} au lieu de {}", x[9])) });
             if let Err(e) = tout { return Some(format!("{} n° {i}, {o} : {e}", p.id)) }
         }
         let (a, b): (&Perso, Perso) = (&j.perso, serde_json::from_value(k["apres"].clone()).unwrap());

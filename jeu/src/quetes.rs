@@ -202,7 +202,8 @@ pub struct Cours {
     pub lancee: bool,
 }
 
-pub fn est_objet_de_quete(r: &Regles, id: &str) -> bool { r.objet(id)["type"] == "quete" }
+/// Un objet qui ne quitte pas son sac : ceux des quêtes, et le parchemin de refonte offert (« lie »).
+pub fn est_objet_de_quete(r: &Regles, id: &str) -> bool { let d = r.objet(id); d["type"] == "quete" || d["lie"] == true }
 /// Le repaire n'est marqué nulle part : c'est au joueur de le trouver.
 fn cache(r: &Regles, id: &str) -> bool { let d = &r.section("pnj")[id]; d["cache"] == true || d["repaire"] == true }
 fn bandit_de_niveau(niveau: i64) -> String { format!("bandit_{}", ((niveau as f64 / 5.0).round() as i64).clamp(1, 20)) }
